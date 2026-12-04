@@ -1,0 +1,21 @@
+{
+  "uid": "recruithub-overview",
+  "title": "RecruitHub Overview",
+  "tags": ["recruithub", "observabilite"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    { "id": 1, "type": "timeseries", "title": "Requêtes par seconde par service", "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "prometheus" }, "targets": [{ "expr": "sum by (job) (rate(http_server_requests_seconds_count[1m]))", "legendFormat": "{{job}}", "refId": "A" }], "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] } },
+    { "id": 2, "type": "timeseries", "title": "Latence p95 par service", "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "prometheus" }, "targets": [{ "expr": "histogram_quantile(0.95, sum by (le, job) (rate(http_server_requests_seconds_bucket[5m])))", "legendFormat": "{{job}}", "refId": "A" }], "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] } },
+    { "id": 3, "type": "timeseries", "title": "État des circuits SOAP et gRPC", "gridPos": { "x": 0, "y": 8, "w": 8, "h": 8 }, "datasource": { "type": "prometheus", "uid": "prometheus" }, "targets": [{ "expr": "resilience4j_circuitbreaker_state", "legendFormat": "{{name}} · {{state}}", "refId": "A" }], "fieldConfig": { "defaults": { "unit": "short", "min": 0, "max": 1 }, "overrides": [] } },
+    { "id": 4, "type": "timeseries", "title": "Appels refusés et reprises", "gridPos": { "x": 8, "y": 8, "w": 8, "h": 8 }, "datasource": { "type": "prometheus", "uid": "prometheus" }, "targets": [{ "expr": "sum by (name) (rate(resilience4j_circuitbreaker_calls_seconds_count{kind=\"not_permitted\"}[1m]))", "legendFormat": "refusés · {{name}}", "refId": "A" }, { "expr": "sum by (name) (rate(resilience4j_retry_calls_total{kind=~\"successful_with_retry|failed_with_retry\"}[1m]))", "legendFormat": "reprises · {{name}}", "refId": "B" }], "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] } },
+    { "id": 5, "type": "timeseries", "title": "Candidatures en attente", "gridPos": { "x": 16, "y": 8, "w": 8, "h": 8 }, "datasource": { "type": "prometheus", "uid": "prometheus" }, "targets": [{ "expr": "recruithub_applications_pending", "legendFormat": "{{status}}", "refId": "A" }], "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] } },
+    { "id": 6, "type": "timeseries", "title": "Taux d'erreurs HTTP 4xx et 5xx", "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "prometheus" }, "targets": [{ "expr": "sum by (job, status) (rate(http_server_requests_seconds_count{status=~\"4..|5..\"}[1m]))", "legendFormat": "{{job}} · {{status}}", "refId": "A" }], "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] } },
+    { "id": 7, "type": "stat", "title": "Disponibilité des services", "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "prometheus" }, "targets": [{ "expr": "up", "legendFormat": "{{job}}", "refId": "A" }], "fieldConfig": { "defaults": { "unit": "short", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": 0 }, { "color": "green", "value": 1 }] } }, "overrides": [] }, "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "orientation": "auto", "textMode": "auto", "colorMode": "value", "graphMode": "area", "justifyMode": "auto" } }
+  ],
+  "annotations": { "list": [] },
+  "links": []
+}

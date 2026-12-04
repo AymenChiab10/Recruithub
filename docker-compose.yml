@@ -163,13 +163,14 @@ services:
       DB_PASSWORD: diplomas-dev
       KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       diploma-db:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9080/actuator/health || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 30s
@@ -186,6 +187,7 @@ services:
       GRPC_PORT: 9090
       KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       matching-db:
         condition: service_healthy
@@ -194,7 +196,7 @@ services:
     expose:
       - "9090"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9080/actuator/health || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 30s
@@ -220,6 +222,7 @@ services:
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/token
       KEYCLOAK_SERVICE_CLIENT_ID: recruithub-services
       KEYCLOAK_SERVICE_CLIENT_SECRET: RecruitHubServicesDevOnly!23
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       recruitment-db:
         condition: service_healthy
@@ -234,7 +237,7 @@ services:
     ports:
       - "8084:8081"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9080/actuator/health || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 30s
@@ -250,6 +253,7 @@ services:
       DOCUMENT_SERVICE_URL: http://document-service:8087
       KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       recruitment-service:
         condition: service_healthy
@@ -262,7 +266,7 @@ services:
     ports:
       - "8085:8080"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9080/actuator/health || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 30s
@@ -286,6 +290,7 @@ services:
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/token
       KEYCLOAK_SERVICE_CLIENT_ID: recruithub-services
       KEYCLOAK_SERVICE_CLIENT_SECRET: RecruitHubServicesDevOnly!23
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       interview-db:
         condition: service_healthy
@@ -298,7 +303,7 @@ services:
     ports:
       - "8086:8086"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8086/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9080/actuator/health || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 30s
@@ -319,6 +324,7 @@ services:
       MINIO_PUBLIC_ENDPOINT: http://localhost:9000
       MINIO_ACCESS_KEY: recruithub-rustfs
       MINIO_SECRET_KEY: recruithub-rustfs-dev
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       document-db:
         condition: service_healthy
@@ -331,7 +337,7 @@ services:
     ports:
       - "8087:8087"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8087/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9080/actuator/health || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 30s
@@ -350,6 +356,7 @@ services:
       RABBITMQ_PASSWORD: recruithub-dev
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       notification-db:
         condition: service_healthy
@@ -360,7 +367,7 @@ services:
     ports:
       - "8088:8088"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8088/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9080/actuator/health || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 30s
@@ -381,6 +388,63 @@ services:
     ports:
       - "3000:80"
 
+  zipkin:
+    image: openzipkin/zipkin:3.5.1
+    profiles: [observability]
+    ports:
+      - "9411:9411"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9411/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    profiles: [observability]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9091:9090"
+    depends_on:
+      - recruitment-service
+      - matching-service
+      - diploma-registry-service
+      - api-gateway
+      - interview-service
+      - document-service
+      - notification-service
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin-demo-only
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   recruitment-data:
   matching-data:
@@ -390,3 +454,5 @@ volumes:
   rabbitmq-data:
   document-objects:
   notification-data:
+  prometheus-data:
+  grafana-data:

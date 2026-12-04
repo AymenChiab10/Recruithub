@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: api-gateway
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["api-gateway:9080"] }]
+  - job_name: recruitment-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["recruitment-service:9080"] }]
+  - job_name: diploma-registry-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["diploma-registry-service:9080"] }]
+  - job_name: matching-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["matching-service:9080"] }]
+  - job_name: interview-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["interview-service:9080"] }]
+  - job_name: document-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["document-service:9080"] }]
+  - job_name: notification-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["notification-service:9080"] }]

@@ -70,6 +70,14 @@ class GatewayIntegrationTest {
     }
 
     @Test
+    void keepsTheMinimalPublicGatewayHealthSignalOnTheApplicationPort() {
+        webTestClient.get().uri("/actuator/health")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json("{\"status\":\"UP\"}");
+    }
+
+    @Test
     void returnsBadGatewayWhenTheRecruitmentServiceCannotBeReached() {
         webTestClient.get()
                 .uri("/api/v1/offers")
@@ -121,5 +129,14 @@ class GatewayIntegrationTest {
                 .headers(headers -> headers.setBearerAuth("unknown-role-token"))
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    @Test
+    void neverExposesPrometheusMetricsThroughTheGateway() {
+        webTestClient.get()
+                .uri("/actuator/prometheus")
+                .headers(headers -> headers.setBearerAuth("test-token"))
+                .exchange()
+                .expectStatus().isNotFound();
     }
 }

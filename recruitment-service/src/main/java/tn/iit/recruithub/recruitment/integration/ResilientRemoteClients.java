@@ -4,7 +4,13 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryRegistry;
+import io.github.resilience4j.micrometer.tagged.TaggedCircuitBreakerMetrics;
+import io.github.resilience4j.micrometer.tagged.TaggedRetryMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.ws.soap.client.SoapFaultClientException;
 import tn.iit.recruithub.matching.grpc.RankedApplication;
@@ -28,11 +34,13 @@ public class ResilientRemoteClients {
     private final CircuitBreaker diplomaCircuitBreaker;
     private final CircuitBreaker matchingCircuitBreaker;
 
+    @Autowired
     public ResilientRemoteClients(
             SoapDiplomaClient diplomaClient,
             MatchingGrpcClient matchingClient,
             @Value("${recruithub.recruitment.remote.retry-attempts:3}") int maxAttempts,
-            @Value("${recruithub.recruitment.remote.retry-delay-ms:200}") long retryDelayMs) {
+            @Value("${recruithub.recruitment.remote.retry-delay-ms:200}") long retryDelayMs,
+            MeterRegistry meterRegistry) {
         this.diplomaClient = diplomaClient;
         this.matchingClient = matchingClient;
         RetryConfig retryConfig = RetryConfig.custom()
@@ -48,10 +56,20 @@ public class ResilientRemoteClients {
                 .waitDurationInOpenState(Duration.ofSeconds(10))
                 .ignoreExceptions(SoapFaultClientException.class)
                 .build();
-        diplomaRetry = Retry.of("diploma-registry", retryConfig);
-        matchingRetry = Retry.of("matching-service", retryConfig);
-        diplomaCircuitBreaker = CircuitBreaker.of("diploma-registry", circuitBreakerConfig);
-        matchingCircuitBreaker = CircuitBreaker.of("matching-service", circuitBreakerConfig);
+        RetryRegistry retryRegistry = RetryRegistry.of(retryConfig);
+        CircuitBreakerRegistry circuitRegistry = CircuitBreakerRegistry.of(circuitBreakerConfig);
+        TaggedRetryMetrics.ofRetryRegistry(retryRegistry).bindTo(meterRegistry);
+        TaggedCircuitBreakerMetrics.ofCircuitBreakerRegistry(circuitRegistry).bindTo(meterRegistry);
+        diplomaRetry = retryRegistry.retry("diploma-registry");
+        matchingRetry = retryRegistry.retry("matching-service");
+        diplomaCircuitBreaker = circuitRegistry.circuitBreaker("diploma-registry");
+        matchingCircuitBreaker = circuitRegistry.circuitBreaker("matching-service");
+    }
+
+    public ResilientRemoteClients(SoapDiplomaClient diplomaClient, MatchingGrpcClient matchingClient,
+                                  int maxAttempts, long retryDelayMs) {
+        this(diplomaClient, matchingClient, maxAttempts, retryDelayMs,
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
     public VerifyDiplomaResponse verifyDiploma(VerifyDiplomaRequest request) {

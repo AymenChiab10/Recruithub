@@ -3,6 +3,7 @@ package tn.iit.recruithub.diploma.endpoint;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -23,10 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "management.server.port=0")
 class DiplomaSoapIntegrationTest {
     @LocalServerPort
     private int port;
+    @LocalManagementPort
+    private int managementPort;
     @MockBean
     private JwtDecoder jwtDecoder;
 
@@ -97,10 +101,10 @@ class DiplomaSoapIntegrationTest {
                         URI.create("http://localhost:" + port + "/ws/diploma.wsdl")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         HttpResponse<String> health = client.send(HttpRequest.newBuilder(
-                        URI.create("http://localhost:" + port + "/actuator/health")).GET().build(),
+                        URI.create("http://localhost:" + managementPort + "/actuator/health")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         HttpResponse<String> actuatorInfo = client.send(HttpRequest.newBuilder(
-                        URI.create("http://localhost:" + port + "/actuator/info")).GET().build(),
+                        URI.create("http://localhost:" + managementPort + "/actuator/info")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
 
         assertEquals(401, soap.statusCode());

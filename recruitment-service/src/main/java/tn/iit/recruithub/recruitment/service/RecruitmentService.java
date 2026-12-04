@@ -1,6 +1,7 @@
 package tn.iit.recruithub.recruitment.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import tn.iit.recruithub.matching.grpc.RankedApplication;
 import tn.iit.recruithub.recruitment.dto.ApplicationRequest;
@@ -18,6 +19,7 @@ import tn.iit.recruithub.recruitment.integration.ResilientRemoteClients;
 import tn.iit.recruithub.recruitment.model.Candidate;
 import tn.iit.recruithub.recruitment.model.JobApplication;
 import tn.iit.recruithub.recruitment.model.Offer;
+import tn.iit.recruithub.recruitment.metrics.RecruitmentMetrics;
 import tn.iit.recruithub.recruitment.repository.ApplicationRepository;
 import tn.iit.recruithub.recruitment.repository.CandidateRepository;
 import tn.iit.recruithub.recruitment.repository.OfferRepository;
@@ -39,6 +41,7 @@ public class RecruitmentService {
     private final ApplicationProcessingService processingService;
     private final ResilientRemoteClients remoteClients;
     private final ApplicationOutboxWriter outboxWriter;
+    private RecruitmentMetrics metrics;
 
     public RecruitmentService(CandidateRepository candidateRepository,
                               OfferRepository offerRepository,
@@ -53,6 +56,9 @@ public class RecruitmentService {
         this.remoteClients = remoteClients;
         this.outboxWriter = outboxWriter;
     }
+
+    @Autowired
+    public void setMetrics(RecruitmentMetrics metrics) { this.metrics = metrics; }
 
     public CandidateResponse createCandidate(CandidateRequest request) {
         if (candidateRepository.findByEmail(request.email()).isPresent()) {
@@ -127,6 +133,7 @@ public class RecruitmentService {
         application.setOffer(offer);
         application.setStatus(JobApplication.ApplicationStatus.RECEIVED);
         JobApplication saved = applicationRepository.save(application);
+        if (metrics != null) metrics.applicationCreated();
         outboxWriter.enqueue(new DomainEvent(UUID.randomUUID().toString(), "application.created",
                 Instant.now(), saved.getId(), null, candidate.getEmail(), "Candidature reçue",
                 "Votre candidature pour l'offre « " + offer.getTitle() + " » a bien été reçue."),

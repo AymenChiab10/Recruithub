@@ -22,7 +22,8 @@ public class SoapClientConfig {
 
     @Bean
     public WebServiceTemplate diplomaWebServiceTemplate(Jaxb2Marshaller diplomaMarshaller,
-                                                        ClientCredentialsTokenProvider tokenProvider) {
+                                                        ClientCredentialsTokenProvider tokenProvider,
+                                                        TraceSoapClientInterceptor traceInterceptor) {
         HttpUrlConnectionMessageSender messageSender = new HttpUrlConnectionMessageSender() {
             @Override
             protected void prepareConnection(HttpURLConnection connection) throws IOException {
@@ -35,6 +36,7 @@ public class SoapClientConfig {
 
         WebServiceTemplate template = new WebServiceTemplate(diplomaMarshaller);
         template.setMessageSender(messageSender);
+        template.setInterceptors(new org.springframework.ws.client.support.interceptor.ClientInterceptor[]{traceInterceptor});
         return template;
     }
 }
