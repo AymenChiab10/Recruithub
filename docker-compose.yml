@@ -93,8 +93,11 @@ services:
       KC_HOSTNAME: http://localhost:8090
       KC_HOSTNAME_STRICT: "false"
       KC_HEALTH_ENABLED: "true"
+      KC_SPI_THEME_CACHE_THEMES: "false"
+      KC_SPI_THEME_CACHE_TEMPLATES: "false"
     volumes:
       - ./infra/keycloak/recruithub-realm.json:/opt/keycloak/data/import/recruithub-realm.json:ro
+      - ./infra/keycloak/themes/recruithub:/opt/keycloak/themes/recruithub:ro
     ports:
       - "8090:8080"
     healthcheck:
@@ -380,11 +383,7 @@ services:
       args:
         VITE_API_BASE_URL: http://localhost:8085
         VITE_KEYCLOAK_URL: http://localhost:8090
-    depends_on:
-      api-gateway:
-        condition: service_healthy
-      keycloak:
-        condition: service_healthy
+        VITE_KEYCLOAK_REGISTRATION_ENABLED: "true"
     ports:
       - "3000:80"
 
