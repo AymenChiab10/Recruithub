@@ -7,12 +7,14 @@ import tn.iit.recruithub.recruitment.dto.ApplicationRequest;
 import tn.iit.recruithub.recruitment.dto.ApplicationResponse;
 import tn.iit.recruithub.recruitment.dto.CandidateRequest;
 import tn.iit.recruithub.recruitment.dto.CandidateResponse;
+import tn.iit.recruithub.recruitment.dto.DecisionRequest;
 import tn.iit.recruithub.recruitment.dto.OfferRequest;
 import tn.iit.recruithub.recruitment.dto.OfferResponse;
 import tn.iit.recruithub.recruitment.dto.RankedApplicationResponse;
 import tn.iit.recruithub.recruitment.events.ApplicationOutboxWriter;
 import tn.iit.recruithub.recruitment.events.DomainEvent;
 import tn.iit.recruithub.recruitment.exception.DuplicateResourceException;
+import tn.iit.recruithub.recruitment.exception.ConflictException;
 import tn.iit.recruithub.recruitment.exception.ResourceNotFoundException;
 import tn.iit.recruithub.recruitment.integration.ResilientRemoteClients;
 import tn.iit.recruithub.recruitment.model.Candidate;
@@ -146,6 +148,50 @@ public class RecruitmentService {
         return toApplication(application);
     }
 
+    public ApplicationResponse decideApplication(Long id, DecisionRequest request, String decidedBy) {
+        JobApplication application = applicationRepository.findByIdForDecision(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found: " + id));
+        if (application.getStatus() == JobApplication.ApplicationStatus.ACCEPTED
+                || application.getStatus() == JobApplication.ApplicationStatus.REJECTED) {
+            throw new ConflictException("This application has already been decided");
+        }
+        if (!application.isScoringCompleted()
+                || (application.getStatus() != JobApplication.ApplicationStatus.SCORED
+                && application.getStatus() != JobApplication.ApplicationStatus.DIPLOMA_NOT_FOUND)) {
+            throw new ConflictException("The application can be decided only after scoring is complete");
+        }
+
+        Instant decidedAt = Instant.now();
+        String comment = request.comment() == null || request.comment().isBlank()
+                ? null : request.comment().trim();
+        JobApplication.ApplicationStatus decisionStatus =
+                JobApplication.ApplicationStatus.valueOf(request.decision().name());
+        application.setStatus(decisionStatus);
+        application.setDecidedAt(decidedAt);
+        application.setDecidedBy(decidedBy);
+        application.setDecisionComment(comment);
+        JobApplication saved = applicationRepository.save(application);
+
+        String decision = request.decision().name();
+        outboxWriter.enqueue(new DomainEvent(
+                UUID.randomUUID().toString(),
+                "ApplicationDecided",
+                decidedAt,
+                saved.getId(),
+                null,
+                saved.getCandidate().getEmail(),
+                "Décision concernant votre candidature",
+                "Votre candidature a été " + (decision.equals("ACCEPTED") ? "acceptée." : "refusée."),
+                saved.getOffer().getId(),
+                saved.getCandidate().getId(),
+                decision,
+                comment,
+                decidedBy,
+                decidedAt),
+                saved.getId().toString());
+        return toApplication(saved);
+    }
+
     public void deleteApplication(Long id) {
         JobApplication application = applicationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found: " + id));
@@ -224,7 +270,9 @@ public class RecruitmentService {
         return new ApplicationResponse(application.getId(),
                 application.getCandidate().getId(), application.getOffer().getId(),
                 application.getStatus().name(), application.getSubmittedAt(),
-                application.getScore(), application.isDiplomaVerified());
+                application.getScore(), application.isDiplomaVerified(),
+                application.isScoringCompleted(), application.getDecidedAt(),
+                application.getDecidedBy(), application.getDecisionComment());
     }
 
     private String normalizeText(String value) {

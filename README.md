@@ -16,7 +16,7 @@ Plateforme de recrutement sécurisée : gestion REST, authentification Keycloak/
 | `frontend` | SPA React/Vite | 3000 |
 | Keycloak | OIDC, JWT RS256/JWKS | 8090 |
 
-Les contrats partagés sont dans [`contracts/`](contracts/); le WSDL et le schéma XSD du registre SOAP sont dans les ressources de `diploma-registry-service`. La passerelle et les services valident les JWT. Les candidatures, entretiens et événements de cycle de vie déclenchent des notifications asynchrones. Le traitement planifié existant reprend les candidatures en attente.
+Les contrats partagés sont dans [`contracts/`](contracts/); le WSDL et le schéma XSD du registre SOAP sont dans les ressources de `diploma-registry-service`. La passerelle et les services valident les JWT. Les candidatures, décisions, entretiens et événements de cycle de vie déclenchent des notifications asynchrones. Le traitement planifié reprend les candidatures en attente.
 
 Pour une explication détaillée des services, de leurs échanges, des API, des bases de données et des commandes, consultez le [guide complet du projet](GUIDE_PROJET.md).
 

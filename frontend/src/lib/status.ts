@@ -31,12 +31,12 @@ const statusCopy: Record<
   },
   ACCEPTED: {
     label: "Acceptée",
-    description: "Statut réservé au futur workflow de décision.",
+    description: "Votre candidature a été acceptée par l’équipe de recrutement.",
     tone: "neutral",
   },
   REJECTED: {
     label: "Refusée",
-    description: "Statut réservé au futur workflow de décision.",
+    description: "Votre candidature a été refusée par l’équipe de recrutement.",
     tone: "neutral",
   },
 };

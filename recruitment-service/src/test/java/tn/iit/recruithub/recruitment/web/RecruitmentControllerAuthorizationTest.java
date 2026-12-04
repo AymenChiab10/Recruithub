@@ -45,6 +45,20 @@ class RecruitmentControllerAuthorizationTest {
     }
 
     @Test
+    void candidateCanSeeDecisionForTheirOwnApplication() {
+        ApplicationResponse decided = new ApplicationResponse(1L, 10L, 99L, "ACCEPTED",
+                Instant.EPOCH, 80.0, true, true, Instant.EPOCH, "recruiter-subject", "Bienvenue.");
+        when(service.findApplications()).thenReturn(List.of(decided));
+        when(service.findCandidates()).thenReturn(List.of(candidate(10L, "candidate@example.test")));
+
+        List<ApplicationResponse> visible = controller.getApplications(
+                authentication("candidate@example.test", "candidate", true));
+
+        assertEquals("ACCEPTED", visible.get(0).status());
+        assertEquals("Bienvenue.", visible.get(0).decisionComment());
+    }
+
+    @Test
     void candidateCannotSubmitAnApplicationForAnotherProfile() {
         when(service.findCandidate(10L)).thenReturn(candidate(10L, "other@example.test"));
 

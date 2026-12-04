@@ -155,6 +155,24 @@ la livraison est au moins une fois et `eventId` sert d'identifiant UUID.
 Les événements publiés de plus de 30 jours sont nettoyés. Le projet n'utilise
 pas Flyway/Liquibase : Hibernate crée/actualise ces tables via `ddl-auto: update`.
 
+#### Décision définitive
+
+Un recruteur ou un administrateur peut appeler
+`PUT /api/v1/candidatures/{id}/decision` avec `decision: ACCEPTED` ou
+`REJECTED` et un commentaire facultatif de 500 caractères maximum. La décision
+n'est permise que depuis `SCORED` ou `DIPLOMA_NOT_FOUND` lorsque
+`scoringCompleted=true`; les autres statuts et toute seconde décision renvoient
+`409 Conflict`. La décision, son horodatage, le sujet JWT du décideur et le
+commentaire sont persistés avec l'événement `ApplicationDecided` dans la même
+transaction que le changement de candidature. Le verrou pessimiste de la
+candidature sérialise les décisions concurrentes.
+
+Le candidat ne peut pas décider et ne voit que ses candidatures; il voit aussi
+les métadonnées et le commentaire de sa décision. `Offer` ne comporte pas de
+propriétaire `recruiterId` : tout compte recruteur peut décider sur toute offre.
+Cette limite est intentionnelle tant qu'un modèle de propriété des offres
+n'existe pas.
+
 ### 4.3 Vérification de diplôme par SOAP
 
 Recruitment construit une demande contenant le nom complet du candidat, le
@@ -278,12 +296,12 @@ conservés comme statuts réservés au futur workflow de décision.
 | Valeur | Signification et étape qui la produit | Transitions possibles dans le code actuel |
 |---|---|---|
 | `RECEIVED` | État initial attribué lors de la création dans `RecruitmentService`. | Traitement immédiat vers `DIPLOMA_PENDING_VERIFICATION`, `SCORING_PENDING`, `DIPLOMA_NOT_FOUND` ou `SCORED`. |
-| `DIPLOMA_NOT_FOUND` | Vérification terminée mais diplôme absent, non renseigné ou rejeté par une faute SOAP; le score est terminé. | Aucune reprise automatique; le scheduler ne la sélectionne pas. |
+| `DIPLOMA_NOT_FOUND` | Vérification terminée mais diplôme absent, non renseigné ou rejeté par une faute SOAP; le score est terminé. | Aucune reprise automatique; peut devenir `ACCEPTED` ou `REJECTED` par décision. |
 | `DIPLOMA_PENDING_VERIFICATION` | Le registre n'a pas répondu correctement; la vérification n'est pas terminée. | Peut rester ainsi; après reprise, devient `SCORING_PENDING`, `DIPLOMA_NOT_FOUND` ou `SCORED`. |
 | `SCORING_PENDING` | La vérification du diplôme est terminée mais Matching n'a pas confirmé le score. | Peut rester ainsi; après reprise, devient `SCORED` ou `DIPLOMA_NOT_FOUND`. |
-| `SCORED` | Diplôme vérifié et score confirmé. | Pas de reprise automatique; les transitions métier vers acceptation ou rejet ne sont pas implémentées. |
-| `ACCEPTED` | Statut réservé au futur workflow de décision. | Aucune transition actuelle. |
-| `REJECTED` | Statut réservé au futur workflow de décision. | Aucune transition actuelle. |
+| `SCORED` | Diplôme vérifié et score confirmé. | Pas de reprise automatique; peut devenir `ACCEPTED` ou `REJECTED` par décision. |
+| `ACCEPTED` | Décision définitive d'acceptation prise par un recruteur/admin. | Aucune transition; jamais repris par le scheduler. |
+| `REJECTED` | Décision définitive de refus prise par un recruteur/admin. | Aucune transition; jamais repris par le scheduler. |
 
 `DIPLOMA_VERIFIED` et `PENDING` n'ont aucun producteur ni consommateur et ont
 été retirés de l'enum et du contrat. `JobApplication.status` est stocké comme
@@ -339,7 +357,14 @@ Les routes publiques sont accessibles par la passerelle à l'adresse
 | `GET` | `/api/v1/candidatures` | Lister les candidatures |
 | `GET` | `/api/v1/candidatures/{id}` | Lire une candidature |
 | `DELETE` | `/api/v1/candidatures/{id}` | Supprimer une candidature |
+| `PUT` | `/api/v1/candidatures/{id}/decision` | Accepter ou refuser une candidature prête |
 | `GET` | `/api/v1/offers/{offerId}/ranking` | Obtenir le classement d'une offre |
+
+Le corps de décision est `{"decision":"ACCEPTED","comment":"Commentaire facultatif"}`;
+`decision` accepte uniquement `ACCEPTED` ou `REJECTED`, et `comment` est limité à
+500 caractères. Réponses : `200` décision enregistrée, `400` requête invalide,
+`401` jeton absent/invalide, `403` rôle interdit (notamment candidat), `404`
+candidature absente et `409` candidature non prête ou déjà décidée.
 
 `contracts/openapi.yaml` décrit l'API REST. Le Swagger UI de Recruitment est
 accessible directement sur `http://localhost:8084/swagger-ui/index.html` et
@@ -560,6 +585,11 @@ rend la consommation idempotente. Après trois tentatives avec backoff, les
 messages non traités sont routés vers `recruithub.notifications.dlq` via
 l'échange `recruithub.notifications.dlx`; les événements invalides sont envoyés
 directement en DLQ.
+
+Le type `ApplicationDecided` transporte l'identifiant de candidature, l'offre,
+le candidat, la décision et sa date. Notification Service envoie au candidat
+un message français distinct pour l'acceptation ou le refus, avec le commentaire
+du recruteur lorsqu'il existe; `eventId` préserve l'idempotence.
 
 Pour consulter la DLQ, ouvrir RabbitMQ Management > **Queues and Streams** >
 `recruithub.notifications.dlq`, choisir **Get messages**, puis lire le payload.

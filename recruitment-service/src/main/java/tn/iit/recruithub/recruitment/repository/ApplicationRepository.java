@@ -21,4 +21,8 @@ public interface ApplicationRepository extends JpaRepository<JobApplication, Lon
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select application from JobApplication application where application.id = :id")
     Optional<JobApplication> findByIdForProcessing(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select application from JobApplication application where application.id = :id")
+    Optional<JobApplication> findByIdForDecision(@Param("id") Long id);
 }

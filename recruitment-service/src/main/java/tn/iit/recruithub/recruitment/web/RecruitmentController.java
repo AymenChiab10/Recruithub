@@ -19,6 +19,7 @@ import tn.iit.recruithub.recruitment.dto.ApplicationRequest;
 import tn.iit.recruithub.recruitment.dto.ApplicationResponse;
 import tn.iit.recruithub.recruitment.dto.CandidateRequest;
 import tn.iit.recruithub.recruitment.dto.CandidateResponse;
+import tn.iit.recruithub.recruitment.dto.DecisionRequest;
 import tn.iit.recruithub.recruitment.dto.OfferRequest;
 import tn.iit.recruithub.recruitment.dto.OfferResponse;
 import tn.iit.recruithub.recruitment.dto.RankedApplicationResponse;
@@ -146,6 +147,19 @@ public class RecruitmentController {
         ApplicationResponse application = service.findApplication(id);
         assertApplicationOwner(authentication, application);
         return application;
+    }
+
+    @PutMapping("/candidatures/{id}/decision")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
+    public ApplicationResponse decideApplication(@PathVariable Long id,
+                                                 @Valid @RequestBody DecisionRequest request,
+                                                 Authentication authentication) {
+        if (!(authentication instanceof JwtAuthenticationToken jwt)
+                || jwt.getToken().getSubject() == null
+                || jwt.getToken().getSubject().isBlank()) {
+            throw new AccessDeniedException("A JWT subject is required to record the decision");
+        }
+        return service.decideApplication(id, request, jwt.getToken().getSubject());
     }
 
     @DeleteMapping("/candidatures/{id}")

@@ -5,6 +5,7 @@ import type {
   ApplicationRequest,
   Candidate,
   CandidateRequest,
+  DecisionRequest,
   HealthResponse,
   Offer,
   OfferRequest,
@@ -50,6 +51,11 @@ export const api = {
     }),
   deleteApplication: (id: number) =>
     request<void>(routes.application(id), { method: "DELETE" }),
+  decideApplication: (id: number, data: DecisionRequest) =>
+    request<Application>(routes.applicationDecision(id), {
+      method: "PUT",
+      body: jsonBody(data),
+    }),
   ranking: (offerId: number) =>
     request<RankedApplication[]>(routes.ranking(offerId)),
 };

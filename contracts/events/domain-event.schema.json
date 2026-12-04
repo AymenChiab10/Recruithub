@@ -5,13 +5,30 @@
   "required": ["eventId", "eventType", "occurredAt", "recipientEmail", "subject", "message"],
   "properties": {
     "eventId": { "type": "string", "format": "uuid" },
-    "eventType": { "type": "string", "examples": ["application.created", "interview.created", "interview.confirmed", "interview.cancelled", "interview.completed"] },
+    "eventType": { "type": "string", "examples": ["application.created", "application.scored", "ApplicationDecided", "interview.created", "interview.confirmed", "interview.cancelled", "interview.completed"] },
     "occurredAt": { "type": "string", "format": "date-time" },
     "applicationId": { "type": ["integer", "null"] },
+    "offerId": { "type": ["integer", "null"] },
+    "candidateId": { "type": ["integer", "null"] },
+    "decision": { "type": ["string", "null"], "enum": ["ACCEPTED", "REJECTED", null] },
+    "decisionComment": { "type": ["string", "null"], "maxLength": 500 },
+    "decidedBy": { "type": ["string", "null"] },
+    "decidedAt": { "type": ["string", "null"], "format": "date-time" },
     "interviewId": { "type": ["integer", "null"] },
     "recipientEmail": { "type": "string", "format": "email" },
     "subject": { "type": "string" },
     "message": { "type": "string" }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "eventType": { "const": "ApplicationDecided" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "required": ["applicationId", "offerId", "candidateId", "decision", "decidedBy", "decidedAt"]
+      }
+    }
+  ],
   "additionalProperties": false
 }

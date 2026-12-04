@@ -1,6 +1,9 @@
 package tn.iit.recruithub.notification.service;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -15,6 +18,10 @@ import tn.iit.recruithub.notification.persistence.ProcessedEventRepository;
 
 @Service
 public class NotificationProcessingService {
+    private static final DateTimeFormatter DECISION_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("d MMMM yyyy 'à' HH:mm", Locale.FRENCH)
+                    .withZone(ZoneId.of("Europe/Paris"));
+
     private final ProcessedEventRepository processedEvents;
     private final JavaMailSender mailSender;
     private final String sender;
@@ -38,10 +45,24 @@ public class NotificationProcessingService {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(sender);
         message.setTo(event.recipientEmail());
-        message.setSubject(event.subject() == null ? "RecruitHub notification" : event.subject());
-        message.setText("%s\n\nType: %s\nCandidature: %s\nEntretien: %s\nÉvénement: %s"
-                .formatted(event.message() == null ? "" : event.message(),
-                        event.eventType(), event.applicationId(), event.interviewId(), event.eventId()));
+        if ("ApplicationDecided".equals(event.eventType())) {
+            message.setSubject("ACCEPTED".equals(event.decision())
+                    ? "Votre candidature a été acceptée"
+                    : "Mise à jour de votre candidature");
+            String outcome = "ACCEPTED".equals(event.decision()) ? "acceptée" : "refusée";
+            String text = "Bonjour,\n\nVotre candidature n° %d pour l'offre n° %d a été %s.\n"
+                    .formatted(event.applicationId(), event.offerId(), outcome);
+            text += "Décision prise le %s.\n".formatted(DECISION_DATE_FORMAT.format(event.decidedAt()));
+            if (event.decisionComment() != null && !event.decisionComment().isBlank()) {
+                text += "\nCommentaire du recruteur :\n%s\n".formatted(event.decisionComment());
+            }
+            message.setText(text);
+        } else {
+            message.setSubject(event.subject() == null ? "RecruitHub notification" : event.subject());
+            message.setText("%s\n\nType: %s\nCandidature: %s\nEntretien: %s\nÉvénement: %s"
+                    .formatted(event.message() == null ? "" : event.message(),
+                            event.eventType(), event.applicationId(), event.interviewId(), event.eventId()));
+        }
         mailSender.send(message);
     }
 
@@ -55,6 +76,12 @@ public class NotificationProcessingService {
             new InternetAddress(event.recipientEmail(), true).validate();
         } catch (AddressException exception) {
             throw new AmqpRejectAndDontRequeueException("Invalid notification recipient", exception);
+        }
+        if ("ApplicationDecided".equals(event.eventType())
+                && (event.applicationId() == null || event.offerId() == null || event.candidateId() == null
+                || event.decidedAt() == null || event.decidedBy() == null || event.decidedBy().isBlank()
+                || !("ACCEPTED".equals(event.decision()) || "REJECTED".equals(event.decision())))) {
+            throw new AmqpRejectAndDontRequeueException("Invalid application decision event");
         }
     }
 }

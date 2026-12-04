@@ -1,7 +1,7 @@
 # État global de l’application RecruitHub
 
 **État relevé le :** 4 décembre 2026
-**Branche observée :** `fix/hardening`
+**Base de développement :** `develop` après fusion de `fix/hardening` (`697c830`)
 **But du document :** décrire l’architecture, les fonctions présentes, l’exécution
 locale, les vérifications disponibles et les limites connues.
 
@@ -81,6 +81,9 @@ partagent pas directement leurs bases.
   pas postuler deux fois.
 - À la création, le service persiste la candidature, tente la vérification du
   diplôme quand les informations nécessaires existent, puis demande un score.
+- Un recruteur ou administrateur peut décider définitivement ACCEPTED/REJECTED
+  sur une candidature dont le score est confirmé; l'événement est ajouté à
+  l'outbox dans la transaction et notifié au candidat en français.
 - Les données de candidat comprennent notamment le nom, les compétences,
   l’expérience et, si fourni, diplôme/établissement/année.
 
@@ -91,9 +94,10 @@ partagent pas directement leurs bases.
 | `RECEIVED` | État initial avant traitement. |
 | `DIPLOMA_PENDING_VERIFICATION` | Le registre SOAP n’a pas pu confirmer le diplôme; le scheduler réessaie. Le score peut déjà avoir été obtenu. |
 | `SCORING_PENDING` | La vérification du diplôme est terminée, mais Matching n’a pas confirmé le score; le scheduler réessaie. |
-| `DIPLOMA_NOT_FOUND` | Le diplôme est absent, non renseigné ou non reconnu; traitement final quand le score est disponible. |
-| `SCORED` | Le score est confirmé et le diplôme a été vérifié. |
-| `ACCEPTED`, `REJECTED` | Statuts réservés au futur workflow de décision. |
+| `DIPLOMA_NOT_FOUND` | Le diplôme est absent, non renseigné ou non reconnu; traitement final quand le score est disponible et décidable. |
+| `SCORED` | Le score est confirmé et le diplôme a été vérifié; candidature décidable. |
+| `ACCEPTED` | Décision définitive du recruteur/admin; aucun nouveau traitement scheduler. |
+| `REJECTED` | Décision définitive du recruteur/admin; aucun nouveau traitement scheduler. |
 
 Le scheduler s’exécute toutes les 30 secondes et reprend également les
 candidatures `RECEIVED` plus anciennes que 300 secondes (configurable avec
@@ -173,6 +177,7 @@ L’API publique passe par `http://localhost:8085`.
 | Candidats | `GET/POST /api/v1/candidates`, `GET/PUT/DELETE /api/v1/candidates/{id}` |
 | Offres | `GET/POST /api/v1/offers`, `GET/PUT/DELETE /api/v1/offers/{id}` |
 | Candidatures | `GET/POST /api/v1/candidatures`, `GET/DELETE /api/v1/candidatures/{id}` |
+| Décision | `PUT /api/v1/candidatures/{id}/decision` (recruteur/admin; `SCORED` ou `DIPLOMA_NOT_FOUND` avec score confirmé) |
 | Classement | `GET /api/v1/offers/{offerId}/ranking` |
 | Entretiens | `GET/POST /api/v1/interviews`, `GET /api/v1/interviews/{id}`, `PUT /api/v1/interviews/{id}/status` |
 | Documents | `GET/POST /api/v1/documents?applicationId={id}`, `GET /api/v1/documents/{id}`, `GET /api/v1/documents/{id}/download-url` |
@@ -304,8 +309,9 @@ données de test.
 - Le service Document vérifie format et taille, mais aucun antivirus n’est
   configuré dans le dépôt.
 - La file d’audit RabbitMQ est bornée et ne constitue pas un journal permanent.
-- Les valeurs `ACCEPTED` et `REJECTED` sont réservées au futur workflow de
-  décision; aucune transition métier correspondante n'est implémentée.
+- Les offres ne possèdent pas de `recruiterId`; en conséquence, tout recruteur
+  peut décider pour toute offre. Cette limite est documentée jusqu'à l'ajout
+  d'une propriété d'offre.
 - Les tests E2E automatisés couvrent l'accès candidat/recruteur et le parcours
   candidature/classement; les workflows document/entretien restent à couvrir.
 

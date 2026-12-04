@@ -36,8 +36,9 @@ Scripts de `package.json` :
 | `npm run preview` | Prévisualisation du build sur le port 4173. |
 | `npm run test:e2e` | Tests Playwright contre la pile Docker Compose démarrée. |
 
-La suite Playwright couvre le contrôle d'accès candidat/recruteur et la création
-d'une offre/candidature jusqu'au classement. Elle utilise les variables
+La suite Playwright couvre le contrôle d'accès candidat/recruteur, la création
+d'une offre/candidature jusqu'au classement, la décision d'acceptation et son
+affichage dans l'espace candidat. Elle utilise les variables
 `E2E_*` documentées dans `.env.example`; les identifiants sont des démonstrations
 locales uniquement. Aucun test de composant n'est configuré.
 
@@ -48,8 +49,8 @@ locales uniquement. Aucun test de composant n'est configuré.
 | `/` | Tableau de bord par rôle. Le candidat voit ses candidatures, son profil et les offres; recruteur/admin voient les compteurs globaux, la répartition des statuts, les dernières candidatures et l’état de la Gateway. |
 | `/candidates` | Liste/recherche des profils; création et modification par panneau latéral, suppression avec confirmation pour les rôles de gestion. Le candidat ne voit que son profil, peut le créer s’il n’existe pas et le modifier ensuite. |
 | `/offers` | Liste et recherche des offres. Création, modification et suppression sont proposées au recruteur/admin; le candidat consulte les opportunités. |
-| `/applications` | Création d’une candidature à partir d’un profil et d’une offre, suivi du pipeline REST → SOAP → gRPC, filtre par statut et suppression réservée aux rôles de gestion. |
-| `/ranking` | Classement par offre, podium pour les trois premiers et scores; seules les candidatures scorées remontent. Route réservée au recruteur/admin. |
+| `/applications` | Création d’une candidature à partir d’un profil et d’une offre, suivi du pipeline REST → SOAP → gRPC → décision, filtre par statut et suppression réservée aux rôles de gestion. Les candidats voient leur décision et son commentaire. |
+| `/ranking` | Classement par offre, podium pour les trois premiers, scores et actions d’acceptation/refus pour les candidatures éligibles; route réservée au recruteur/admin. |
 | `/interviews` | Planification par le recruteur/admin, consultation des entretiens accessibles au compte et actions de confirmation/annulation/fin selon le statut. Les notifications sont envoyées par le backend. |
 | `/documents` | Téléversement et liste de documents associés à une candidature, puis téléchargement via un lien signé après validation serveur. |
 | `/system` | État de la Gateway via `/actuator/health`; route réservée au recruteur/admin. |
@@ -65,10 +66,15 @@ chargées à la demande.
   `Computer Science`, `IIT`, `2024`.
 - Une offre comprend titre, description, compétences requises et expérience
   requise.
-- Le pipeline présente les étapes « Reçue » (REST), « Diplôme » (SOAP) et
-  « Score » (gRPC). Les états d’attente et le diplôme non vérifié ont des
-  indications dédiées. Les statuts inconnus restent affichés sans faire
-  échouer l’interface.
+- Le pipeline présente les étapes « Reçue » (REST), « Diplôme » (SOAP),
+  « Score » (gRPC) et « Décision » (neutre). La décision est en attente après
+  confirmation du score, puis affiche acceptation avec coche animée ou refus.
+  Les états inconnus restent affichés sans faire échouer l’interface.
+- Sur le classement, accepter/refuser ouvre une confirmation avec commentaire
+  facultatif (500 caractères maximum). Le cache TanStack Query est actualisé,
+  et un 409 affiche « Cette candidature a déjà été décidée ou n'est pas prête ».
+- Les animations de décision respectent `prefers-reduced-motion`; les actions
+  et le dialogue utilisent des libellés accessibles.
 - Les listes de candidatures et le détail sélectionné sont actualisés toutes
   les 5 secondes tant qu’une candidature est `DIPLOMA_PENDING_VERIFICATION` ou
   `SCORING_PENDING`. Le tableau de bord consulte ces données via le même cache.
@@ -118,8 +124,8 @@ contrat et aux routes actuelles du backend.
 - **400** : message de validation; les erreurs de champs renvoyées dans `fields`
   peuvent être affichées sous les contrôles correspondants.
 - **404** : élément introuvable ou supprimé.
-- **409** : e-mail déjà utilisé ou candidature déjà envoyée pour le même couple
-  candidat/offre.
+- **409** : e-mail déjà utilisé, candidature déjà envoyée pour le même couple
+  candidat/offre, ou décision impossible car candidature non prête/déjà décidée.
 - **502/503** : service temporairement indisponible avec possibilité de
   réessayer.
 - **Réseau/API inaccessible** : message explicite invitant à vérifier la

@@ -6,6 +6,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tn.iit.recruithub.recruitment.exception.DuplicateResourceException;
+import tn.iit.recruithub.recruitment.exception.ConflictException;
 import tn.iit.recruithub.recruitment.exception.ResourceNotFoundException;
 import tn.iit.recruithub.recruitment.integration.RemoteDependencyException;
 
@@ -21,6 +22,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<Map<String, Object>> handleDuplicate(DuplicateResourceException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error(exception.getMessage()));
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleConflict(ConflictException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(error(exception.getMessage()));
     }
 

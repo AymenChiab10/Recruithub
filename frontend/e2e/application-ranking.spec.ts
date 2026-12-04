@@ -85,6 +85,21 @@ test("candidate application reaches SCORED and appears in recruiter ranking", as
     await expect(
       recruiterPage.getByText("Demo Candidate", { exact: true }).first(),
     ).toBeVisible({ timeout: 30_000 });
+
+    await recruiterPage.getByRole("button", {
+      name: `Accepter la candidature #${application.id}`,
+    }).click();
+    await expect(recruiterPage.getByRole("alertdialog")).toBeVisible();
+    await recruiterPage.getByLabel("Commentaire facultatif").fill("Votre expérience correspond à nos besoins.");
+    await recruiterPage.getByRole("button", { name: "Confirmer l’acceptation" }).click();
+    await expect(recruiterPage.getByText("Décision enregistrée")).toBeVisible();
+
+    await candidatePage.goto("/applications");
+    const decidedApplication = candidatePage.locator(".application-card")
+      .filter({ hasText: `Candidature #${application.id}` });
+    await expect(decidedApplication.getByText("Acceptée")).toBeVisible({ timeout: 30_000 });
+    await expect(decidedApplication.getByText("Commentaire du recruteur :"))
+      .toContainText("Votre expérience correspond à nos besoins.");
   } finally {
     await candidatePage.close();
     await recruiterPage.close();

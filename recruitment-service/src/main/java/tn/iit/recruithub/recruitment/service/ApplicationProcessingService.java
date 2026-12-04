@@ -83,7 +83,8 @@ public class ApplicationProcessingService {
         }
         return new ApplicationResponse(saved.getId(), saved.getCandidate().getId(),
                 saved.getOffer().getId(), saved.getStatus().name(), saved.getSubmittedAt(),
-                saved.getScore(), saved.isDiplomaVerified());
+                saved.getScore(), saved.isDiplomaVerified(), saved.isScoringCompleted(),
+                saved.getDecidedAt(), saved.getDecidedBy(), saved.getDecisionComment());
     }
 
     private boolean hasDiploma(Candidate candidate) {
