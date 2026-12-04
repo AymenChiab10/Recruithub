@@ -98,6 +98,29 @@ après trois tentatives, les messages en échec arrivent dans
 `recruithub.notifications.dlq` (consultation et rejeu décrits dans
 `GUIDE_PROJET.md`).
 
+### Landing publique et offres
+
+La page d’accueil `http://localhost:3000/` est publique. Elle lit les offres
+depuis `GET /api/v1/public/offers`; le détail partageable est sur
+`/offres/{id}`. L’API renvoie uniquement `id`, `title`, `description`,
+`requiredSkills` et `requiredExperienceYears`. Le tableau de bord connecté se
+trouve sur `/dashboard`. L’initialisation Keycloak utilise `check-sso`, donc la
+landing reste visible quand le serveur d’identité n’est pas disponible.
+
+Le thème `recruithub` est monté depuis `infra/keycloak/themes/recruithub`.
+L’inscription Keycloak est activée pour la démonstration, avec vérification de
+l’adresse par Mailpit (`http://localhost:8025`); le rôle applicatif par défaut
+est `candidate`. Le candidat ne peut pas s’attribuer les rôles recruteur ou
+administrateur. Pour une base Keycloak existante, `--import-realm` ne remplace
+pas automatiquement le realm déjà créé : appliquez les changements dans la
+console d’administration ou faites un import explicite avec le serveur arrêté
+et `--override`. Ne supprimez pas le volume Keycloak. En développement, le cache
+des thèmes est désactivé dans Compose; redémarrez Keycloak après toute
+modification du thème.
+
+Pour présenter le résultat, capturez la landing avec les offres chargées, un
+détail d’offre, le formulaire Keycloak et le tableau de bord connecté.
+
 Le registre simulé contient un diplôme de démonstration :
 
 ```json
