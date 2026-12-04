@@ -63,13 +63,11 @@ public class JobApplication {
 
     public enum ApplicationStatus {
         RECEIVED,
-        DIPLOMA_VERIFIED,
         DIPLOMA_NOT_FOUND,
         DIPLOMA_PENDING_VERIFICATION,
         SCORING_PENDING,
         SCORED,
         ACCEPTED,
-        REJECTED,
-        PENDING
+        REJECTED
     }
 }

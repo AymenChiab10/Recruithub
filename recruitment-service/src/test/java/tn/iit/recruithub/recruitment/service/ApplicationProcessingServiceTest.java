@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ws.soap.client.SoapFaultClientException;
 import tn.iit.recruithub.matching.grpc.ScoreResponse;
 import tn.iit.recruithub.recruitment.dto.ApplicationResponse;
+import tn.iit.recruithub.recruitment.events.ApplicationOutboxWriter;
+import tn.iit.recruithub.recruitment.events.DomainEvent;
 import tn.iit.recruithub.recruitment.integration.RemoteDependencyException;
 import tn.iit.recruithub.recruitment.integration.ResilientRemoteClients;
 import tn.iit.recruithub.recruitment.model.Candidate;
@@ -29,9 +31,10 @@ class ApplicationProcessingServiceTest {
     void verifiesDiplomaAndScoresBeforeReturningTheApplication() {
         ApplicationRepository repository = mock(ApplicationRepository.class);
         ResilientRemoteClients remoteClients = mock(ResilientRemoteClients.class);
-        ApplicationProcessingService service = new ApplicationProcessingService(repository, remoteClients);
+        ApplicationOutboxWriter outboxWriter = mock(ApplicationOutboxWriter.class);
+        ApplicationProcessingService service = new ApplicationProcessingService(repository, remoteClients, outboxWriter);
         JobApplication application = application();
-        when(repository.findById(100L)).thenReturn(Optional.of(application));
+        when(repository.findByIdForProcessing(100L)).thenReturn(Optional.of(application));
         when(remoteClients.verifyDiploma(any())).thenReturn(
                 new tn.iit.recruithub.recruitment.integration.soap.VerifyDiplomaResponse(true, "VERIFIED"));
         when(remoteClients.calculateScore(application)).thenReturn(
@@ -44,15 +47,17 @@ class ApplicationProcessingServiceTest {
         assertEquals(92.5, response.score());
         assertTrue(response.diplomaVerified());
         verify(repository).save(application);
+        verify(outboxWriter).enqueue(any(DomainEvent.class), org.mockito.ArgumentMatchers.eq("100"));
     }
 
     @Test
     void retainsPendingStateWhenBothRemoteServicesAreUnavailable() {
         ApplicationRepository repository = mock(ApplicationRepository.class);
         ResilientRemoteClients remoteClients = mock(ResilientRemoteClients.class);
-        ApplicationProcessingService service = new ApplicationProcessingService(repository, remoteClients);
+        ApplicationProcessingService service = new ApplicationProcessingService(
+                repository, remoteClients, mock(ApplicationOutboxWriter.class));
         JobApplication application = application();
-        when(repository.findById(100L)).thenReturn(Optional.of(application));
+        when(repository.findByIdForProcessing(100L)).thenReturn(Optional.of(application));
         when(remoteClients.verifyDiploma(any())).thenThrow(
                 new RemoteDependencyException("Registry unavailable", new IllegalStateException()));
         when(remoteClients.calculateScore(application)).thenThrow(
@@ -71,12 +76,13 @@ class ApplicationProcessingServiceTest {
     void skipsDiplomaLookupAndMarksMissingDiplomaWhenDetailsAreAbsent() {
         ApplicationRepository repository = mock(ApplicationRepository.class);
         ResilientRemoteClients remoteClients = mock(ResilientRemoteClients.class);
-        ApplicationProcessingService service = new ApplicationProcessingService(repository, remoteClients);
+        ApplicationProcessingService service = new ApplicationProcessingService(
+                repository, remoteClients, mock(ApplicationOutboxWriter.class));
         JobApplication application = application();
         application.getCandidate().setDiplomaTitle(null);
         application.getCandidate().setDiplomaInstitution(null);
         application.getCandidate().setDiplomaYear(null);
-        when(repository.findById(100L)).thenReturn(Optional.of(application));
+        when(repository.findByIdForProcessing(100L)).thenReturn(Optional.of(application));
         when(remoteClients.calculateScore(application)).thenReturn(
                 ScoreResponse.newBuilder().setScore(92.5).setStatus("SCORED").build());
         when(repository.save(application)).thenReturn(application);
@@ -94,10 +100,11 @@ class ApplicationProcessingServiceTest {
     void scoresApplicationAfterDiplomaNotFoundSoapFault() {
         ApplicationRepository repository = mock(ApplicationRepository.class);
         ResilientRemoteClients remoteClients = mock(ResilientRemoteClients.class);
-        ApplicationProcessingService service = new ApplicationProcessingService(repository, remoteClients);
+        ApplicationOutboxWriter outboxWriter = mock(ApplicationOutboxWriter.class);
+        ApplicationProcessingService service = new ApplicationProcessingService(repository, remoteClients, outboxWriter);
         JobApplication application = application();
         SoapFaultClientException notFound = mock(SoapFaultClientException.class);
-        when(repository.findById(100L)).thenReturn(Optional.of(application));
+        when(repository.findByIdForProcessing(100L)).thenReturn(Optional.of(application));
         when(remoteClients.verifyDiploma(any())).thenThrow(notFound);
         when(remoteClients.calculateScore(application)).thenReturn(
                 ScoreResponse.newBuilder().setScore(92.5).setStatus("SCORED").build());
@@ -109,6 +116,7 @@ class ApplicationProcessingServiceTest {
         assertFalse(response.diplomaVerified());
         assertEquals(92.5, response.score());
         verify(remoteClients).calculateScore(application);
+        verify(outboxWriter).enqueue(any(DomainEvent.class), org.mockito.ArgumentMatchers.eq("100"));
     }
 
     private JobApplication application() {

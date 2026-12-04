@@ -1,11 +1,15 @@
 package tn.iit.recruithub.recruitment.service;
 
+import java.time.Instant;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ws.soap.client.SoapFaultClientException;
 import tn.iit.recruithub.recruitment.dto.ApplicationResponse;
+import tn.iit.recruithub.recruitment.events.ApplicationOutboxWriter;
+import tn.iit.recruithub.recruitment.events.DomainEvent;
 import tn.iit.recruithub.recruitment.exception.ResourceNotFoundException;
 import tn.iit.recruithub.recruitment.integration.RemoteDependencyException;
 import tn.iit.recruithub.recruitment.integration.ResilientRemoteClients;
@@ -20,18 +24,22 @@ public class ApplicationProcessingService {
 
     private final ApplicationRepository applicationRepository;
     private final ResilientRemoteClients remoteClients;
+    private final ApplicationOutboxWriter outboxWriter;
 
     public ApplicationProcessingService(ApplicationRepository applicationRepository,
-                                        ResilientRemoteClients remoteClients) {
+                                        ResilientRemoteClients remoteClients,
+                                        ApplicationOutboxWriter outboxWriter) {
         this.applicationRepository = applicationRepository;
         this.remoteClients = remoteClients;
+        this.outboxWriter = outboxWriter;
     }
 
     @Transactional
     public ApplicationResponse process(Long applicationId) {
-        JobApplication application = applicationRepository.findById(applicationId)
+        JobApplication application = applicationRepository.findByIdForProcessing(applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found: " + applicationId));
         Candidate candidate = application.getCandidate();
+        boolean scoringWasCompleted = application.isScoringCompleted();
 
         if (!application.isDiplomaVerificationCompleted()) {
             if (!hasDiploma(candidate)) {
@@ -67,6 +75,12 @@ public class ApplicationProcessingService {
 
         application.setStatus(resolveStatus(application));
         JobApplication saved = applicationRepository.save(application);
+        if (!scoringWasCompleted && saved.isScoringCompleted()) {
+            outboxWriter.enqueue(new DomainEvent(UUID.randomUUID().toString(), "application.scored",
+                    Instant.now(), saved.getId(), null, candidate.getEmail(), "Score de candidature disponible",
+                    "Le calcul de votre score de candidature est terminé. Score : " + saved.getScore() + "/100."),
+                    saved.getId().toString());
+        }
         return new ApplicationResponse(saved.getId(), saved.getCandidate().getId(),
                 saved.getOffer().getId(), saved.getStatus().name(), saved.getSubmittedAt(),
                 saved.getScore(), saved.isDiplomaVerified());

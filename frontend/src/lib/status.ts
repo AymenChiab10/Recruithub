@@ -9,11 +9,6 @@ const statusCopy: Record<
     description: "La candidature est enregistrée et va être traitée.",
     tone: "blue",
   },
-  DIPLOMA_VERIFIED: {
-    label: "Diplôme vérifié",
-    description: "Le registre a confirmé les informations du diplôme.",
-    tone: "green",
-  },
   DIPLOMA_NOT_FOUND: {
     label: "Diplôme non vérifié",
     description: "Le diplôme n’a pas été confirmé; le calcul du score est terminé.",
@@ -36,17 +31,12 @@ const statusCopy: Record<
   },
   ACCEPTED: {
     label: "Acceptée",
-    description: "La candidature a été acceptée.",
+    description: "Statut réservé au futur workflow de décision.",
     tone: "neutral",
   },
   REJECTED: {
     label: "Refusée",
-    description: "La candidature a été refusée.",
-    tone: "neutral",
-  },
-  PENDING: {
-    label: "En attente",
-    description: "Statut en attente non traité par le scheduler actuel.",
+    description: "Statut réservé au futur workflow de décision.",
     tone: "neutral",
   },
 };

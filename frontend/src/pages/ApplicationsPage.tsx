@@ -17,6 +17,7 @@ import { ScoreRing } from "../components/ScoreRing";
 import { StatusBadge } from "../components/StatusBadge";
 import { useToast } from "../hooks/useToast";
 import { getFriendlyError } from "../lib/errors";
+import { useAuth } from "../auth/useAuth";
 import { formatDate, getStatusCopy, isRetryableStatus } from "../lib/status";
 
 const applicationSchema = z.object({
@@ -28,6 +29,8 @@ type ApplicationFormValues = z.infer<typeof applicationSchema>;
 export function ApplicationsPage() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
+  const { role } = useAuth();
+  const canManage = role === "recruiter" || role === "admin";
   const candidates = useCandidates();
   const offers = useOffers();
   const applications = useApplications();
@@ -85,9 +88,11 @@ export function ApplicationsPage() {
   return (
     <section>
       <PageHeader
-        description="Un seul envoi déclenche la vérification du diplôme et le calcul du score côté backend."
-        eyebrow="PIPELINE · REST → SOAP → gRPC"
-        title="Chaque candidature a son parcours."
+        description={canManage
+          ? "Un seul envoi déclenche la vérification du diplôme et le calcul du score côté backend."
+          : "Postulez aux opportunités et suivez la vérification de votre diplôme et de votre score."}
+        eyebrow={canManage ? "PIPELINE · REST → SOAP → gRPC" : "MES DÉMARCHES · PIPELINE"}
+        title={canManage ? "Chaque candidature a son parcours." : "Mes candidatures, en un coup d’œil."}
         actions={<span className="chip chip-green"><span className="legend-dot grpc-dot" /> Reprise automatique · 30 s</span>}
       />
       {applications.isError && <ErrorBanner error={applications.error} retry={() => void applications.refetch()} />}
@@ -96,7 +101,7 @@ export function ApplicationsPage() {
           <div className="panel-heading">
             <div>
               <h2>Postuler</h2>
-              <p>Sélectionnez un candidat et une offre.</p>
+              <p>{canManage ? "Sélectionnez un candidat et une offre." : "Sélectionnez votre profil et l’offre souhaitée."}</p>
             </div>
             <span className="metric-icon"><Plus size={16} /></span>
           </div>
@@ -185,6 +190,7 @@ export function ApplicationsPage() {
                   key={application.id}
                   offerTitle={offerById.get(application.offerId)?.title ?? `Offre #${application.offerId}`}
                   onDelete={() => setDeleteTarget(application)}
+                  canDelete={canManage}
                 />
               ))}
             </div>
@@ -196,14 +202,14 @@ export function ApplicationsPage() {
           )}
         </section>
       </div>
-      <ConfirmDialog
+      {canManage && <ConfirmDialog
         description={`La candidature #${deleteTarget?.id ?? ""} sera supprimée.`}
         onCancel={() => setDeleteTarget(undefined)}
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
         open={Boolean(deleteTarget)}
         pending={remove.isPending}
         title="Supprimer cette candidature ?"
-      />
+      />}
     </section>
   );
 }
@@ -253,11 +259,13 @@ function ApplicationCard({
   candidateName,
   offerTitle,
   onDelete,
+  canDelete,
 }: {
   application: Application;
   candidateName: string;
   offerTitle: string;
   onDelete: () => void;
+  canDelete: boolean;
 }) {
   return (
     <motion.article className="glass-card application-card" layout>
@@ -268,7 +276,7 @@ function ApplicationCard({
           <p>{offerTitle} · Candidature #{application.id}</p>
         </div>
         <span className="application-date">{formatDate(application.submittedAt)}</span>
-        <button aria-label={`Supprimer la candidature ${application.id}`} className="icon-action danger" onClick={onDelete} type="button"><Trash2 size={14} /></button>
+        {canDelete && <button aria-label={`Supprimer la candidature ${application.id}`} className="icon-action danger" onClick={onDelete} type="button"><Trash2 size={14} /></button>}
       </div>
       <div className="application-card-meta">
         <StatusBadge status={application.status} />

@@ -12,6 +12,20 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8090/realms/recruithub/protocol/openid-connect/certs}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:recruithub}
+    password: ${RABBITMQ_PASSWORD:recruithub-dev}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 management:
   endpoints:
@@ -20,6 +34,15 @@ management:
         include: health,info
 
 recruithub:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8090/realms/recruithub}
+  events:
+    enabled: ${RABBITMQ_EVENTS_ENABLED:false}
+    exchange: recruithub.events
+  service-auth:
+    token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8090/realms/recruithub/protocol/openid-connect/token}
+    client-id: ${KEYCLOAK_SERVICE_CLIENT_ID:recruithub-services}
+    client-secret: ${KEYCLOAK_SERVICE_CLIENT_SECRET:RecruitHubServicesDevOnly!23}
   diploma:
     url: ${DIPLOMA_SERVICE_URL:http://localhost:8083/ws}
   matching:
@@ -27,6 +50,7 @@ recruithub:
     grpc-port: ${MATCHING_GRPC_PORT:9090}
   recruitment:
     retry-delay-ms: ${RETRY_DELAY_MS:30000}
+    received-retry-after-seconds: ${RETRY_RECEIVED_AFTER_SECONDS:300}
     remote:
       retry-attempts: ${REMOTE_RETRY_ATTEMPTS:3}
       retry-delay-ms: ${REMOTE_RETRY_DELAY_MS:200}

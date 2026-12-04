@@ -10,6 +10,8 @@ import tn.iit.recruithub.recruitment.dto.CandidateResponse;
 import tn.iit.recruithub.recruitment.dto.OfferRequest;
 import tn.iit.recruithub.recruitment.dto.OfferResponse;
 import tn.iit.recruithub.recruitment.dto.RankedApplicationResponse;
+import tn.iit.recruithub.recruitment.events.ApplicationOutboxWriter;
+import tn.iit.recruithub.recruitment.events.DomainEvent;
 import tn.iit.recruithub.recruitment.exception.DuplicateResourceException;
 import tn.iit.recruithub.recruitment.exception.ResourceNotFoundException;
 import tn.iit.recruithub.recruitment.integration.ResilientRemoteClients;
@@ -21,9 +23,11 @@ import tn.iit.recruithub.recruitment.repository.CandidateRepository;
 import tn.iit.recruithub.recruitment.repository.OfferRepository;
 
 import java.util.ArrayList;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,17 +38,20 @@ public class RecruitmentService {
     private final ApplicationRepository applicationRepository;
     private final ApplicationProcessingService processingService;
     private final ResilientRemoteClients remoteClients;
+    private final ApplicationOutboxWriter outboxWriter;
 
     public RecruitmentService(CandidateRepository candidateRepository,
                               OfferRepository offerRepository,
                               ApplicationRepository applicationRepository,
                               ApplicationProcessingService processingService,
-                              ResilientRemoteClients remoteClients) {
+                              ResilientRemoteClients remoteClients,
+                              ApplicationOutboxWriter outboxWriter) {
         this.candidateRepository = candidateRepository;
         this.offerRepository = offerRepository;
         this.applicationRepository = applicationRepository;
         this.processingService = processingService;
         this.remoteClients = remoteClients;
+        this.outboxWriter = outboxWriter;
     }
 
     public CandidateResponse createCandidate(CandidateRequest request) {
@@ -120,6 +127,10 @@ public class RecruitmentService {
         application.setOffer(offer);
         application.setStatus(JobApplication.ApplicationStatus.RECEIVED);
         JobApplication saved = applicationRepository.save(application);
+        outboxWriter.enqueue(new DomainEvent(UUID.randomUUID().toString(), "application.created",
+                Instant.now(), saved.getId(), null, candidate.getEmail(), "Candidature reçue",
+                "Votre candidature pour l'offre « " + offer.getTitle() + " » a bien été reçue."),
+                saved.getId().toString());
         return processingService.process(saved.getId());
     }
 

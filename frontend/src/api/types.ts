@@ -26,14 +26,12 @@ export interface Offer extends OfferRequest {
 
 export const applicationStatuses = [
   "RECEIVED",
-  "DIPLOMA_VERIFIED",
   "DIPLOMA_NOT_FOUND",
   "DIPLOMA_PENDING_VERIFICATION",
   "SCORING_PENDING",
   "SCORED",
   "ACCEPTED",
   "REJECTED",
-  "PENDING",
 ] as const;
 
 export type ApplicationStatus = (typeof applicationStatuses)[number];

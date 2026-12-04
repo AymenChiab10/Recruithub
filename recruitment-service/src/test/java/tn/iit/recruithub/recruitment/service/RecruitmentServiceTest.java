@@ -25,7 +25,8 @@ class RecruitmentServiceTest {
         ApplicationRepository applications = mock(ApplicationRepository.class);
         ApplicationProcessingService processing = mock(ApplicationProcessingService.class);
         ResilientRemoteClients remoteClients = mock(ResilientRemoteClients.class);
-        RecruitmentService service = new RecruitmentService(candidates, offers, applications, processing, remoteClients);
+        RecruitmentService service = new RecruitmentService(candidates, offers, applications, processing, remoteClients,
+                mock(tn.iit.recruithub.recruitment.events.ApplicationOutboxWriter.class));
 
         Offer offer = new Offer();
         offer.setId(10L);

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RecruitHub domain event",
+  "type": "object",
+  "required": ["eventId", "eventType", "occurredAt", "recipientEmail", "subject", "message"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "type": "string", "examples": ["application.created", "interview.created", "interview.confirmed", "interview.cancelled", "interview.completed"] },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "applicationId": { "type": ["integer", "null"] },
+    "interviewId": { "type": ["integer", "null"] },
+    "recipientEmail": { "type": "string", "format": "email" },
+    "subject": { "type": "string" },
+    "message": { "type": "string" }
+  },
+  "additionalProperties": false
+}
