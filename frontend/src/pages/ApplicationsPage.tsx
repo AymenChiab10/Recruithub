@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -16,6 +16,7 @@ import { Pipeline } from "../components/Pipeline";
 import { ScoreRing } from "../components/ScoreRing";
 import { StatusBadge } from "../components/StatusBadge";
 import { useToast } from "../hooks/useToast";
+import { useSearchParams } from "react-router-dom";
 import { getFriendlyError } from "../lib/errors";
 import { useAuth } from "../auth/useAuth";
 import { formatDate, getStatusCopy, isRetryableStatus } from "../lib/status";
@@ -27,6 +28,7 @@ const applicationSchema = z.object({
 type ApplicationFormValues = z.infer<typeof applicationSchema>;
 
 export function ApplicationsPage() {
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const { role } = useAuth();
@@ -64,6 +66,14 @@ export function ApplicationsPage() {
     resolver: zodResolver(applicationSchema),
     defaultValues: { candidateId: 0, offerId: 0 },
   });
+  const requestedOfferId = Number(searchParams.get("offerId"));
+
+  useEffect(() => {
+    if (Number.isInteger(requestedOfferId) && requestedOfferId > 0
+      && offers.data?.some((offer) => offer.id === requestedOfferId)) {
+      form.setValue("offerId", requestedOfferId, { shouldValidate: true });
+    }
+  }, [form, offers.data, requestedOfferId]);
 
   const filtered = useMemo(
     () =>

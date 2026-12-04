@@ -2,7 +2,24 @@
   "realm": "recruithub",
   "enabled": true,
   "sslRequired": "none",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
+  "verifyEmail": true,
+  "registrationEmailAsUsername": true,
+  "resetPasswordAllowed": true,
+  "defaultRoles": ["candidate"],
+  "loginTheme": "recruithub",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["fr", "en"],
+  "defaultLocale": "fr",
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "noreply@recruithub.local",
+    "fromDisplayName": "RecruitHub",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "roles": {
     "realm": [
       { "name": "candidate" },

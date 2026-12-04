@@ -81,6 +81,29 @@ export async function request<T>(
   return payload as T;
 }
 
+export async function publicRequest<T>(path: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, {
+      headers: { Accept: "application/json" },
+    });
+  } catch {
+    throw new ApiError(
+      "Les offres ne sont pas disponibles pour le moment. VÃ©rifiez la connexion Ã  RecruitHub.",
+      0,
+    );
+  }
+
+  const payload = await readPayload(response);
+  if (!response.ok) {
+    const message = isRecord(payload) && typeof payload.error === "string"
+      ? payload.error
+      : "Les offres ne peuvent pas Ãªtre chargÃ©es.";
+    throw new ApiError(message, response.status, readFieldErrors(payload));
+  }
+  return payload as T;
+}
+
 export function jsonBody(value: unknown): string {
   return JSON.stringify(value);
 }

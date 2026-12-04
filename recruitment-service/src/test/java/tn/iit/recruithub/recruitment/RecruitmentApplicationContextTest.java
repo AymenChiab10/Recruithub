@@ -16,6 +16,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import tn.iit.recruithub.recruitment.events.OutboxEventRepository;
 import tn.iit.recruithub.recruitment.model.JobApplication;
 import tn.iit.recruithub.recruitment.repository.ApplicationRepository;
+import tn.iit.recruithub.recruitment.repository.OfferRepository;
+import tn.iit.recruithub.recruitment.model.Offer;
 
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +46,8 @@ class RecruitmentApplicationContextTest {
     private ApplicationRepository applicationRepository;
     @Autowired
     private OutboxEventRepository outboxEventRepository;
+    @Autowired
+    private OfferRepository offerRepository;
 
     @BeforeEach
     void provideRecruiterTestToken() {
@@ -117,6 +121,44 @@ class RecruitmentApplicationContextTest {
         assertTrue(outboxEventRepository.findAll().stream()
                 .anyMatch(event -> event.getAggregateId().equals(Long.toString(applicationId))
                         && event.getType().equals("ApplicationDecided")));
+    }
+
+    @Test
+    void exposesOnlyPaginatedPublicOfferFieldsWithoutAuthentication() {
+        for (int index = 0; index < 55; index++) {
+            Offer offer = new Offer();
+            offer.setTitle("Public role " + index);
+            offer.setDescription("Description " + index);
+            offer.setRequiredSkills(index == 54 ? List.of("Java", "Spring", "Kubernetes") : List.of("Java", "Spring"));
+            offer.setRequiredExperienceYears(index % 5);
+            offerRepository.save(offer);
+        }
+
+        String baseUrl = "http://localhost:" + port;
+        var response = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?size=50", Map.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("max-age=60, public", response.getHeaders().getCacheControl());
+        Map<?, ?> page = response.getBody();
+        assertEquals(50, ((List<?>) page.get("content")).size());
+        Map<?, ?> first = (Map<?, ?>) ((List<?>) page.get("content")).getFirst();
+        assertEquals(java.util.Set.of("id", "title", "description", "requiredSkills", "requiredExperienceYears"),
+                first.keySet());
+        var titleSearch = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?q=Public", Map.class);
+        assertEquals(HttpStatus.OK, titleSearch.getStatusCode());
+        assertEquals(55, ((Number) titleSearch.getBody().get("totalElements")).intValue());
+        var skillSearch = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?q=Kubernetes", Map.class);
+        assertEquals(1, ((Number) skillSearch.getBody().get("totalElements")).intValue());
+        Long firstId = ((Number) first.get("id")).longValue();
+        var publicDetail = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/" + firstId, Map.class);
+        assertEquals(HttpStatus.OK, publicDetail.getStatusCode());
+        assertEquals(firstId, ((Number) publicDetail.getBody().get("id")).longValue());
+
+        var invalidSize = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?size=51", String.class);
+        assertEquals(HttpStatus.BAD_REQUEST, invalidSize.getStatusCode());
+        var invalidSort = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?sort=internal", String.class);
+        assertEquals(HttpStatus.BAD_REQUEST, invalidSort.getStatusCode());
+        var missing = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/999999", String.class);
+        assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
     }
 
     private HttpEntity<Map<String, Object>> authorized(Map<String, Object> body) {

@@ -818,3 +818,33 @@ Démo panne/récupération (environ cinq minutes) :
 Les métriques de statut n'utilisent que des valeurs fixes; aucun identifiant
 de candidat ou e-mail ne sert d'étiquette. Les tests Micrometer et de
 propagation ne nécessitent pas de conteneur Zipkin ou Prometheus.
+
+## 14. Landing publique et thème Keycloak
+
+La landing (`http://localhost:3000/`) et le détail (`/offres/{id}`) sont
+accessibles sans session. Ils lisent uniquement l’API dédiée
+`GET /api/v1/public/offers` et `GET /api/v1/public/offers/{id}`. La recherche
+`q` porte sur le titre et les compétences, `page` commence à 0, `size` est
+limité à 50, et `sort` accepte `TITLE_ASC`, `TITLE_DESC`, `EXPERIENCE_ASC` ou
+`EXPERIENCE_DESC`. Les réponses incluent uniquement l’identifiant, le titre,
+la description, les compétences et l’expérience requise. `/api/v1/offers`
+reste protégé.
+
+Le tableau de bord connecté se trouve sur `/dashboard`. Keycloak est initialisé
+avec `check-sso` et PKCE S256; le fichier `frontend/public/silent-check-sso.html`
+permet de vérifier la session sans forcer une connexion au chargement. Les
+routes métier demandent toujours une authentification. `returnTo` est limité à
+un chemin interne validé.
+
+Le thème est dans `infra/keycloak/themes/recruithub` et monté en lecture seule
+dans le conteneur Keycloak 26.3.2. L’import de première installation active
+l’inscription et la vérification d’adresse; SMTP pointe vers Mailpit (`mailpit:1025`)
+et le seul rôle applicatif attribué par défaut est `candidate`. Pour une base
+Keycloak existante, modifiez le realm dans la console d’administration ou
+effectuez un import avec écrasement pendant l’arrêt du serveur. N’effacez pas le
+volume. Les caches de thème sont désactivés en développement; redémarrez
+Keycloak après les changements CSS. Voir Mailpit sur `http://localhost:8025`
+pour consulter le courriel de vérification.
+
+Captures utiles pour le rapport : landing avec la liste réelle, résultat filtré,
+détail partageable, thème de connexion et tableau de bord après connexion.

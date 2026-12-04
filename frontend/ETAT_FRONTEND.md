@@ -5,6 +5,13 @@
 
 ## 1. Résumé
 
+La route publique `/` présente les offres réellement renvoyées par
+`GET /api/v1/public/offers`; `/offres/:id` est leur détail partageable. Le
+tableau de bord par rôle est désormais `/dashboard`. Les appels publics
+n’envoient pas de jeton et l’initialisation Keycloak est non bloquante (`check-sso`);
+les routes métier restent protégées. Une erreur Keycloak ne masque pas les
+offres publiques.
+
 Le front RecruitHub est une SPA React responsive, en français, destinée aux
 candidats, recruteurs et administrateurs. Elle s’authentifie auprès de Keycloak
 avec OpenID Connect Authorization Code + PKCE, puis appelle l’API Gateway en
@@ -33,20 +40,25 @@ Scripts de `package.json` :
 | `npm run dev` | Serveur Vite sur `http://localhost:3000` (port strict). |
 | `npm run build` | Vérification TypeScript puis compilation Vite. |
 | `npm run lint` | Vérification ESLint. |
+| `npm run test:unit` | Tests Vitest/Testing Library sur les filtres, la carte d’offre et `returnTo`. |
 | `npm run preview` | Prévisualisation du build sur le port 4173. |
 | `npm run test:e2e` | Tests Playwright contre la pile Docker Compose démarrée. |
 
 La suite Playwright couvre le contrôle d'accès candidat/recruteur, la création
 d'une offre/candidature jusqu'au classement, la décision d'acceptation et son
-affichage dans l'espace candidat. Elle utilise les variables
+affichage dans l'espace candidat. `public-landing.spec.ts` crée une vraie offre,
+teste recherche et filtre par compétence, ouvre le détail, vérifie le thème
+Keycloak, puis suit le retour après connexion. La suite utilise les variables
 `E2E_*` documentées dans `.env.example`; les identifiants sont des démonstrations
-locales uniquement. Aucun test de composant n'est configuré.
+locales uniquement.
 
 ## 3. Pages et capacités
 
 | Route | Fonctionnalités |
 |---|---|
-| `/` | Tableau de bord par rôle. Le candidat voit ses candidatures, son profil et les offres; recruteur/admin voient les compteurs globaux, la répartition des statuts, les dernières candidatures et l’état de la Gateway. |
+| `/` | Landing publique, recherche et filtres sur les offres publiées, fonctionnement, rôles et FAQ. |
+| `/offres/:id` | Détail public partageable d’une offre et action adaptée selon le rôle connecté. |
+| `/dashboard` | Tableau de bord par rôle. Le candidat voit ses candidatures, son profil et les offres; recruteur/admin voient les compteurs globaux, la répartition des statuts, les dernières candidatures et l’état de la Gateway. |
 | `/candidates` | Liste/recherche des profils; création et modification par panneau latéral, suppression avec confirmation pour les rôles de gestion. Le candidat ne voit que son profil, peut le créer s’il n’existe pas et le modifier ensuite. |
 | `/offers` | Liste et recherche des offres. Création, modification et suppression sont proposées au recruteur/admin; le candidat consulte les opportunités. |
 | `/applications` | Création d’une candidature à partir d’un profil et d’une offre, suivi du pipeline REST → SOAP → gRPC → décision, filtre par statut et suppression réservée aux rôles de gestion. Les candidats voient leur décision et son commentaire. |
@@ -56,7 +68,8 @@ locales uniquement. Aucun test de composant n'est configuré.
 | `/system` | État de la Gateway via `/actuator/health`; route réservée au recruteur/admin. |
 
 Une page de secours est affichée pour les routes inconnues. Les pages sont
-chargées à la demande.
+chargées à la demande. Les erreurs de rendu ont une page de secours, et les
+routes réservées affichent une page d’accès refusé 403 pour les rôles non admis.
 
 ### Formulaires et pipeline
 

@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import tn.iit.recruithub.recruitment.exception.DuplicateResourceException;
 import tn.iit.recruithub.recruitment.exception.ConflictException;
 import tn.iit.recruithub.recruitment.exception.ResourceNotFoundException;
@@ -44,6 +45,12 @@ public class ApiExceptionHandler {
                 fields.put(error.getField(), error.getDefaultMessage()));
         body.put("fields", fields);
         return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleStatus(ResponseStatusException exception) {
+        return ResponseEntity.status(exception.getStatusCode())
+                .body(error(exception.getReason() == null ? "Request failed" : exception.getReason()));
     }
 
     private Map<String, Object> error(String message) {

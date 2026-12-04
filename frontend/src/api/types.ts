@@ -24,6 +24,21 @@ export interface Offer extends OfferRequest {
   id: number;
 }
 
+export type PublicOffer = Omit<Pick<Offer, "id" | "title" | "description" | "requiredSkills" | "requiredExperienceYears">, "requiredExperienceYears"> & {
+  requiredExperienceYears?: number | null;
+};
+
+export interface PublicOffersPage {
+  content: PublicOffer[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  hasNext: boolean;
+}
+
+export type PublicOfferSort = "TITLE_ASC" | "TITLE_DESC" | "EXPERIENCE_ASC" | "EXPERIENCE_DESC";
+
 export const applicationStatuses = [
   "RECEIVED",
   "DIPLOMA_NOT_FOUND",

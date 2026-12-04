@@ -1,4 +1,4 @@
-import { jsonBody, request } from "./client";
+import { jsonBody, publicRequest, request } from "./client";
 import { routes } from "./routes";
 import type {
   Application,
@@ -10,6 +10,9 @@ import type {
   Offer,
   OfferRequest,
   RankedApplication,
+  PublicOffer,
+  PublicOfferSort,
+  PublicOffersPage,
 } from "./types";
 
 export const api = {
@@ -29,6 +32,12 @@ export const api = {
   deleteCandidate: (id: number) =>
     request<void>(routes.candidate(id), { method: "DELETE" }),
   offers: () => request<Offer[]>(routes.offers),
+  publicOffers: (params: { page: number; size: number; q?: string; sort: PublicOfferSort }) => {
+    const query = new URLSearchParams({ page: String(params.page), size: String(params.size), sort: params.sort });
+    if (params.q) query.set("q", params.q);
+    return publicRequest<PublicOffersPage>(`${routes.publicOffers}?${query.toString()}`);
+  },
+  publicOffer: (id: number) => publicRequest<PublicOffer>(routes.publicOffer(id)),
   offer: (id: number) => request<Offer>(routes.offer(id)),
   createOffer: (data: OfferRequest) =>
     request<Offer>(routes.offers, {

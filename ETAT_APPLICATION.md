@@ -176,6 +176,7 @@ L’API publique passe par `http://localhost:8085`.
 | Santé | `GET /actuator/health` |
 | Candidats | `GET/POST /api/v1/candidates`, `GET/PUT/DELETE /api/v1/candidates/{id}` |
 | Offres | `GET/POST /api/v1/offers`, `GET/PUT/DELETE /api/v1/offers/{id}` |
+| Offres publiques | `GET /api/v1/public/offers?page=0&size=12&q=...&sort=TITLE_ASC`, `GET /api/v1/public/offers/{id}` (sans jeton; réponse minimale, cache 60 s) |
 | Candidatures | `GET/POST /api/v1/candidatures`, `GET/DELETE /api/v1/candidatures/{id}` |
 | Décision | `PUT /api/v1/candidatures/{id}/decision` (recruteur/admin; `SCORED` ou `DIPLOMA_NOT_FOUND` avec score confirmé) |
 | Classement | `GET /api/v1/offers/{offerId}/ranking` |
@@ -189,6 +190,11 @@ gRPC restent des interfaces internes entre services.
 
 Le frontend est documenté plus en détail dans
 [`frontend/ETAT_FRONTEND.md`](frontend/ETAT_FRONTEND.md). En résumé, il fournit
+une landing publique `/`, des détails d’offre `/offres/:id` et des espaces métier
+protégés à partir de `/dashboard`. Keycloak propose l’inscription candidate avec
+vérification d’adresse via Mailpit; le thème personnalisé est monté depuis
+`infra/keycloak/themes/recruithub`. Ces paramètres ne s’appliquent pas
+automatiquement à un realm existant déjà persisté.
 les tableaux de bord par rôle, les écrans candidats/offres/candidatures,
 classement, entretiens, documents et état de la Gateway. Il utilise React
 Router, TanStack Query, React Hook Form, Zod, Framer Motion et Keycloak JS.

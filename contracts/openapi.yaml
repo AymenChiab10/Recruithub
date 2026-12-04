@@ -336,6 +336,80 @@ paths:
                   $ref: '#/components/schemas/Offer'
         '502':
           $ref: '#/components/responses/BadGateway'
+  /api/v1/public/offers:
+    get:
+      tags: [Public]
+      security: []
+      summary: Search public job offers
+      description: Read-only endpoint for the public landing page. Results contain no recruiter or candidate data.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+        - name: q
+          in: query
+          description: Optional search over offer title and required skills.
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [TITLE_ASC, TITLE_DESC, EXPERIENCE_ASC, EXPERIENCE_DESC]
+            default: TITLE_ASC
+      responses:
+        '200':
+          description: Public offers page
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "public, max-age=60" }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicOfferPage'
+              example:
+                content:
+                  - id: 12
+                    title: Développeur Java
+                    description: Développer des services de recrutement.
+                    requiredSkills: [Java, Spring Boot]
+                    requiredExperienceYears: 2
+                page: 0
+                size: 12
+                totalElements: 1
+                totalPages: 1
+                hasNext: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/public/offers/{id}:
+    get:
+      tags: [Public]
+      security: []
+      summary: Read a public job offer
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Public offer
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "public, max-age=60" }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicOffer'
+              example:
+                id: 12
+                title: Développeur Java
+                description: Développer des services de recrutement.
+                requiredSkills: [Java, Spring Boot]
+                requiredExperienceYears: 2
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/offers/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -558,6 +632,30 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    PublicOffer:
+      type: object
+      required: [id, title, description, requiredSkills, requiredExperienceYears]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        requiredSkills:
+          type: array
+          items: { type: string }
+        requiredExperienceYears: { type: integer, nullable: true, minimum: 0 }
+    PublicOfferPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages, hasNext]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicOffer'
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+        hasNext: { type: boolean }
     InterviewRequest:
       type: object
       required: [applicationId, startsAt, endsAt]
