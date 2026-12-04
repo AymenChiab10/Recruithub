@@ -19,9 +19,11 @@ test("candidate cannot access ranking or system pages", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Système" })).toHaveCount(0);
 
   await page.goto("/ranking");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/ranking$/);
+  await expect(page.getByRole("heading", { name: "Accès refusé · 403" })).toBeVisible();
   await page.goto("/system");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/system$/);
+  await expect(page.getByRole("heading", { name: "Accès refusé · 403" })).toBeVisible();
 });
 
 test("recruiter can access ranking and system pages", async ({ page }) => {

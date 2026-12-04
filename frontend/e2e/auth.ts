@@ -24,6 +24,7 @@ export async function login(
   role: "candidate" | "recruiter",
 ) {
   await page.goto("/");
+  await page.getByRole("button", { name: "Se connecter" }).first().click();
   await page.locator("#username").waitFor({ state: "visible", timeout: 30_000 });
   await page.locator("#username").fill(username);
   await page.locator("#password").fill(password);
