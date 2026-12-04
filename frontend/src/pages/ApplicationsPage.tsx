@@ -240,6 +240,12 @@ function ApplicationResult({
         <StatusBadge status={application.status} />
       </div>
       <Pipeline application={application} />
+      {application.decidedAt && (
+        <p className="decision-details">Décision prise le {formatDate(application.decidedAt)}.</p>
+      )}
+      {application.decisionComment && (
+        <p className="decision-comment"><strong>Commentaire du recruteur :</strong> {application.decisionComment}</p>
+      )}
       <div className="application-card-meta">
         <span className="application-date">{isRetryableStatus(application.status) ? "Le backend réessaie automatiquement." : formatDate(application.submittedAt)}</span>
         <div className="result-score">
@@ -283,6 +289,12 @@ function ApplicationCard({
         <span className="result-score"><span>Score</span><ScoreRing score={application.score} /></span>
       </div>
       <Pipeline application={application} />
+      {application.decidedAt && (
+        <p className="decision-details">Décision prise le {formatDate(application.decidedAt)}.</p>
+      )}
+      {application.decisionComment && (
+        <p className="decision-comment"><strong>Commentaire du recruteur :</strong> {application.decisionComment}</p>
+      )}
     </motion.article>
   );
 }

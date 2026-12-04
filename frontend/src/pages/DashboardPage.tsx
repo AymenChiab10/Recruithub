@@ -122,7 +122,11 @@ function CandidateDashboard() {
                       <span className="avatar"><FileText size={15} /></span>
                       <div className="recent-copy">
                         <strong>{offers.data?.find((offer) => offer.id === application.offerId)?.title ?? `Offre #${application.offerId}`}</strong>
-                        <span>{formatDate(application.submittedAt)}</span>
+                        <span>
+                          {application.decisionComment
+                            ? `Commentaire de décision : ${application.decisionComment}`
+                            : formatDate(application.submittedAt)}
+                        </span>
                       </div>
                       <StatusBadge status={application.status} />
                     </div>

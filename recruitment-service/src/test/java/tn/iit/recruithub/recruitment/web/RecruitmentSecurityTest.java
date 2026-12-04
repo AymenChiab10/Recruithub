@@ -3,7 +3,11 @@ package tn.iit.recruithub.recruitment.web;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +25,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.test.web.servlet.MockMvc;
 import tn.iit.recruithub.recruitment.service.RecruitmentService;
+import tn.iit.recruithub.recruitment.dto.ApplicationResponse;
 
 @WebMvcTest(RecruitmentController.class)
 @Import(ResourceServerSecurityConfig.class)
@@ -70,6 +75,58 @@ class RecruitmentSecurityTest {
         mockMvc.perform(get("/api/v1/candidates")
                         .header("Authorization", "Bearer admin-token"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void candidateCannotDecideAnApplication() throws Exception {
+        mockMvc.perform(put("/api/v1/candidatures/42/decision")
+                        .header("Authorization", "Bearer candidate-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"ACCEPTED\"}"))
+                .andExpect(status().isForbidden());
+
+        verify(service, never()).decideApplication(
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void recruiterAndAdminCanRecordDecisions() throws Exception {
+        when(service.decideApplication(
+                org.mockito.ArgumentMatchers.eq(42L),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("test-user")))
+                .thenReturn(new ApplicationResponse(42L, 10L, 20L, "ACCEPTED",
+                        Instant.now(), 80.0, true, true, Instant.now(), "test-user", null));
+
+        for (String token : List.of("recruiter-token", "admin-token")) {
+            mockMvc.perform(put("/api/v1/candidatures/42/decision")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"decision\":\"ACCEPTED\"}"))
+                    .andExpect(status().isOk());
+        }
+
+        verify(service, times(2)).decideApplication(
+                org.mockito.ArgumentMatchers.eq(42L),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("test-user"));
+    }
+
+    @Test
+    void decisionCommentIsLimitedToFiveHundredCharacters() throws Exception {
+        String oversizedComment = "x".repeat(501);
+        mockMvc.perform(put("/api/v1/candidatures/42/decision")
+                        .header("Authorization", "Bearer recruiter-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"REJECTED\",\"comment\":\"" + oversizedComment + "\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(service, never()).decideApplication(
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString());
     }
 
     private Jwt jwt(String token, String role) {

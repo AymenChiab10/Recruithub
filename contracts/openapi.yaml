@@ -472,6 +472,46 @@ paths:
           $ref: '#/components/responses/NotFound'
         '502':
           $ref: '#/components/responses/BadGateway'
+  /api/v1/candidatures/{id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      summary: Decide an eligible application
+      description: Recruiters and administrators may decide only applications in SCORED or DIPLOMA_NOT_FOUND with a confirmed score. Decisions are final.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+            examples:
+              accept:
+                summary: Accept an application
+                value:
+                  decision: ACCEPTED
+                  comment: Votre expérience correspond à nos besoins.
+              reject:
+                summary: Reject an application
+                value:
+                  decision: REJECTED
+                  comment: Merci pour votre candidature.
+      responses:
+        '200':
+          description: Decision recorded and queued for notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Missing or invalid JWT
+        '403':
+          description: Recruiter or administrator role required
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -646,9 +686,20 @@ components:
         offerId:
           type: integer
           format: int64
+    DecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [ACCEPTED, REJECTED]
+        comment:
+          type: string
+          maxLength: 500
+          nullable: true
     Application:
       type: object
-      required: [id, candidateId, offerId, status, submittedAt, diplomaVerified]
+      required: [id, candidateId, offerId, status, submittedAt, diplomaVerified, scoringCompleted, decidedAt, decidedBy, decisionComment]
       properties:
         id:
           type: integer
@@ -678,6 +729,19 @@ components:
           nullable: true
         diplomaVerified:
           type: boolean
+        scoringCompleted:
+          type: boolean
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        decidedBy:
+          type: string
+          nullable: true
+        decisionComment:
+          type: string
+          maxLength: 500
+          nullable: true
     RankedApplication:
       type: object
       required: [applicationId, score, rank]

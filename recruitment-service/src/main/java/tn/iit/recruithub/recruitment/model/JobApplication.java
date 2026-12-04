@@ -1,6 +1,7 @@
 package tn.iit.recruithub.recruitment.model;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.Column;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
@@ -40,6 +41,14 @@ public class JobApplication {
 
     private boolean scoringCompleted;
 
+    private Instant decidedAt;
+
+    @Column(length = 255)
+    private String decidedBy;
+
+    @Column(length = 500)
+    private String decisionComment;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Candidate getCandidate() { return candidate; }
@@ -60,6 +69,12 @@ public class JobApplication {
     public void setDiplomaVerified(boolean diplomaVerified) { this.diplomaVerified = diplomaVerified; }
     public boolean isScoringCompleted() { return scoringCompleted; }
     public void setScoringCompleted(boolean scoringCompleted) { this.scoringCompleted = scoringCompleted; }
+    public Instant getDecidedAt() { return decidedAt; }
+    public void setDecidedAt(Instant decidedAt) { this.decidedAt = decidedAt; }
+    public String getDecidedBy() { return decidedBy; }
+    public void setDecidedBy(String decidedBy) { this.decidedBy = decidedBy; }
+    public String getDecisionComment() { return decisionComment; }
+    public void setDecisionComment(String decisionComment) { this.decisionComment = decisionComment; }
 
     public enum ApplicationStatus {
         RECEIVED,

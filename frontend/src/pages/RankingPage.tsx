@@ -1,17 +1,58 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowDownWideNarrow, Trophy } from "lucide-react";
-import { useApplications, useCandidates, useOffers, useRanking } from "../api/queries";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "../api/client";
+import { api } from "../api/api";
+import {
+  invalidateRecruitmentData,
+  queryKeys,
+  useApplications,
+  useCandidates,
+  useOffers,
+  useRanking,
+} from "../api/queries";
+import type { Application, DecisionRequest } from "../api/types";
+import { DecisionDialog, type DecisionTarget } from "../components/DecisionDialog";
 import { ErrorBanner, EmptyState, Skeleton } from "../components/Feedback";
 import { PageHeader } from "../components/PageHeader";
 import { ScoreRing } from "../components/ScoreRing";
+import { StatusBadge } from "../components/StatusBadge";
+import { useToast } from "../hooks/useToast";
 
 export function RankingPage() {
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
   const offers = useOffers();
   const candidates = useCandidates();
   const applications = useApplications();
   const [offerId, setOfferId] = useState<number>();
+  const [decisionTarget, setDecisionTarget] = useState<DecisionTarget>();
+  const [decisionComment, setDecisionComment] = useState("");
   const ranking = useRanking(offerId);
+  const decision = useMutation({
+    mutationFn: ({ applicationId, decision: selectedDecision, comment }: DecisionTarget & { comment: string }) =>
+      api.decideApplication(applicationId, {
+        decision: selectedDecision,
+        ...(comment.trim() ? { comment: comment.trim() } : {}),
+      } satisfies DecisionRequest),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.application(updated.id), updated);
+      queryClient.setQueryData<Application[]>(queryKeys.applications, (current) =>
+        current?.map((application) => application.id === updated.id ? updated : application),
+      );
+      setDecisionTarget(undefined);
+      setDecisionComment("");
+      notify("success", "Décision enregistrée", `La candidature #${updated.id} a été ${updated.status === "ACCEPTED" ? "acceptée" : "refusée"}.`);
+      await invalidateRecruitmentData(queryClient);
+    },
+    onError: (error) => {
+      const description = error instanceof ApiError && error.status === 409
+        ? "Cette candidature a déjà été décidée ou n'est pas prête"
+        : error instanceof Error ? error.message : "La décision n’a pas pu être enregistrée.";
+      notify("error", "Décision impossible", description);
+    },
+  });
 
   useEffect(() => {
     if (offerId === undefined && offers.data?.length) {
@@ -96,6 +137,9 @@ export function RankingPage() {
               const application = applicationById.get(entry.applicationId);
               const candidate = application ? candidateById.get(application.candidateId) : undefined;
               const name = candidate ? `${candidate.firstName} ${candidate.lastName}` : `Candidature #${entry.applicationId}`;
+              const eligible = application !== undefined &&
+                application.scoringCompleted &&
+                (application.status === "SCORED" || application.status === "DIPLOMA_NOT_FOUND");
               return (
                 <motion.div
                   className="ranking-row"
@@ -117,12 +161,57 @@ export function RankingPage() {
                     />
                   </span>
                   <span className="rank-score"><ScoreRing score={entry.score} /></span>
+                  <span className="rank-decision-actions">
+                    {eligible ? (
+                      <>
+                        <button
+                          aria-label={`Accepter la candidature #${entry.applicationId}`}
+                          className="button button-primary"
+                          onClick={() => {
+                            setDecisionComment("");
+                            setDecisionTarget({ applicationId: entry.applicationId, decision: "ACCEPTED" });
+                          }}
+                          type="button"
+                        >
+                          Accepter
+                        </button>
+                        <button
+                          aria-label={`Refuser la candidature #${entry.applicationId}`}
+                          className="button button-danger"
+                          onClick={() => {
+                            setDecisionComment("");
+                            setDecisionTarget({ applicationId: entry.applicationId, decision: "REJECTED" });
+                          }}
+                          type="button"
+                        >
+                          Refuser
+                        </button>
+                      </>
+                    ) : application && (application.status === "ACCEPTED" || application.status === "REJECTED") ? (
+                      <StatusBadge status={application.status} />
+                    ) : null}
+                  </span>
                 </motion.div>
               );
             })}
           </section>
           <p className="ranking-footnote"><ArrowDownWideNarrow size={13} /> Classement gRPC · Les candidatures en attente ne sont pas incluses.</p>
         </>
+      )}
+      {decisionTarget && (
+        <DecisionDialog
+          comment={decisionComment}
+          onCancel={() => {
+            if (!decision.isPending) {
+              setDecisionTarget(undefined);
+              setDecisionComment("");
+            }
+          }}
+          onCommentChange={setDecisionComment}
+          onConfirm={() => decision.mutate({ ...decisionTarget, comment: decisionComment })}
+          pending={decision.isPending}
+          target={decisionTarget}
+        />
       )}
     </section>
   );

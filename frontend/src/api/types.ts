@@ -49,6 +49,15 @@ export interface Application {
   submittedAt: string;
   score?: number | null;
   diplomaVerified: boolean;
+  scoringCompleted: boolean;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionComment: string | null;
+}
+
+export interface DecisionRequest {
+  decision: "ACCEPTED" | "REJECTED";
+  comment?: string;
 }
 
 export interface RankedApplication {

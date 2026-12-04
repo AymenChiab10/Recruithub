@@ -9,8 +9,6 @@ import org.springframework.stereotype.Component;
 import tn.iit.recruithub.recruitment.model.JobApplication;
 import tn.iit.recruithub.recruitment.repository.ApplicationRepository;
 
-import java.util.List;
-
 @Component
 public class ApplicationRetryScheduler {
     private final ApplicationRepository applicationRepository;
@@ -34,6 +32,16 @@ public class ApplicationRetryScheduler {
         Instant receivedCutoff = Instant.now().minusSeconds(receivedAfterSeconds);
         pending.addAll(applicationRepository.findByStatusAndSubmittedAtBefore(
                 JobApplication.ApplicationStatus.RECEIVED, receivedCutoff));
-        pending.forEach(application -> processingService.process(application.getId()));
+        pending.stream()
+                .filter(application -> isRetryable(application, receivedCutoff))
+                .forEach(application -> processingService.process(application.getId()));
+    }
+
+    private boolean isRetryable(JobApplication application, Instant receivedCutoff) {
+        return application.getStatus() == JobApplication.ApplicationStatus.DIPLOMA_PENDING_VERIFICATION
+                || application.getStatus() == JobApplication.ApplicationStatus.SCORING_PENDING
+                || (application.getStatus() == JobApplication.ApplicationStatus.RECEIVED
+                && application.getSubmittedAt() != null
+                && application.getSubmittedAt().isBefore(receivedCutoff));
     }
 }

@@ -13,6 +13,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import tn.iit.recruithub.recruitment.events.OutboxEventRepository;
+import tn.iit.recruithub.recruitment.model.JobApplication;
+import tn.iit.recruithub.recruitment.repository.ApplicationRepository;
 
 import java.time.Instant;
 import java.util.List;
@@ -37,6 +40,10 @@ class RecruitmentApplicationContextTest {
     private TestRestTemplate restTemplate;
     @MockBean
     private JwtDecoder jwtDecoder;
+    @Autowired
+    private ApplicationRepository applicationRepository;
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
 
     @BeforeEach
     void provideRecruiterTestToken() {
@@ -89,6 +96,27 @@ class RecruitmentApplicationContextTest {
                 authorized(null), Map.class);
         assertEquals(HttpStatus.OK, persistedApplication.getStatusCode());
         assertEquals("SCORING_PENDING", persistedApplication.getBody().get("status"));
+
+        JobApplication application = applicationRepository.findById(applicationId).orElseThrow();
+        application.setStatus(JobApplication.ApplicationStatus.SCORED);
+        application.setDiplomaVerificationCompleted(true);
+        application.setDiplomaVerified(true);
+        application.setScoringCompleted(true);
+        applicationRepository.save(application);
+
+        var decisionResponse = restTemplate.exchange(
+                baseUrl + "/api/v1/candidatures/" + applicationId + "/decision",
+                HttpMethod.PUT,
+                authorized(Map.of("decision", "ACCEPTED", "comment", "Votre profil correspond.")),
+                Map.class);
+
+        assertEquals(HttpStatus.OK, decisionResponse.getStatusCode());
+        assertEquals("ACCEPTED", decisionResponse.getBody().get("status"));
+        assertEquals("test-recruiter", decisionResponse.getBody().get("decidedBy"));
+        assertEquals("Votre profil correspond.", decisionResponse.getBody().get("decisionComment"));
+        assertTrue(outboxEventRepository.findAll().stream()
+                .anyMatch(event -> event.getAggregateId().equals(Long.toString(applicationId))
+                        && event.getType().equals("ApplicationDecided")));
     }
 
     private HttpEntity<Map<String, Object>> authorized(Map<String, Object> body) {
