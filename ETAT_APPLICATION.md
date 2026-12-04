@@ -1,7 +1,7 @@
 # État global de l’application RecruitHub
 
 **État relevé le :** 4 décembre 2026
-**Base de développement :** `develop` après fusion de `fix/hardening` (`697c830`)
+**Base de développement :** `develop` après fusion de `fix/hardening`, de la décision et de l’observabilité
 **But du document :** décrire l’architecture, les fonctions présentes, l’exécution
 locale, les vérifications disponibles et les limites connues.
 
@@ -228,9 +228,9 @@ Adresses locales :
 - Swagger Recruitment : `http://localhost:8084/swagger-ui/index.html`
 
 Matching (8082/9090) et le registre SOAP (8083) n’exposent pas de port hôte par
-défaut. Swagger Recruitment est volontairement public; seul `/actuator/health`
-est exposé sans authentification et ne révèle que l’état agrégé. Le WSDL/XSD
-requiert un jeton de service valide.
+défaut. Swagger Recruitment est volontairement public. La Gateway fournit un
+signal minimal `/actuator/health`; le management des services tourne sur le
+port interne non publié 9080. Le WSDL/XSD requiert un jeton de service valide.
 
 Pour déboguer avec SoapUI ou grpcurl, publier temporairement les ports :
 
@@ -315,7 +315,16 @@ données de test.
 - Les tests E2E automatisés couvrent l'accès candidat/recruteur et le parcours
   candidature/classement; les workflows document/entretien restent à couvrir.
 
-## 11. Documents de référence
+## 11. Observabilité
+
+La branche `feature/observability` ajoute Zipkin, Prometheus et Grafana sous le
+profil Compose `observability` (ports hôte 9411, 9091 et 3001). Les endpoints
+Actuator/prometheus écoutent sur le port de management privé 9080, non publié;
+la Gateway ne les route pas. Les traces utilisent la propagation W3C et un
+échantillonnage configurable. Le guide détaille les commandes, la recherche
+Zipkin et le scénario d'arrêt de Matching.
+
+## 12. Documents de référence
 
 - [`README.md`](README.md) : démarrage rapide et outils de développement.
 - [`GUIDE_PROJET.md`](GUIDE_PROJET.md) : explications détaillées des services,

@@ -14,21 +14,24 @@ import java.io.IOException;
 public class GrpcServerRunner {
     private final MatchingGrpcService matchingGrpcService;
     private final GrpcJwtServerInterceptor jwtInterceptor;
+    private final TraceGrpcServerInterceptor traceInterceptor;
     private final int port;
     private Server server;
 
     public GrpcServerRunner(MatchingGrpcService matchingGrpcService,
                             GrpcJwtServerInterceptor jwtInterceptor,
+                            TraceGrpcServerInterceptor traceInterceptor,
                             @Value("${recruithub.matching.grpc-port:9090}") int port) {
         this.matchingGrpcService = matchingGrpcService;
         this.jwtInterceptor = jwtInterceptor;
+        this.traceInterceptor = traceInterceptor;
         this.port = port;
     }
 
     @PostConstruct
     public void start() throws IOException {
         server = ServerBuilder.forPort(port)
-                .addService(ServerInterceptors.intercept(matchingGrpcService, jwtInterceptor))
+                .addService(ServerInterceptors.intercept(matchingGrpcService, jwtInterceptor, traceInterceptor))
                 .build().start();
     }
 

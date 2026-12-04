@@ -54,8 +54,8 @@ Les principales ressources de contrats sont `contracts/openapi.yaml`,
 |---|---|---:|---:|
 | API Gateway | HTTP, route `/api/v1/**` | 8085 | 8080 |
 | Recruitment Service | API REST et orchestration | 8084 | 8081 |
-| Matching Service | Actuator HTTP et gRPC interne | aucun par défaut; debug : 8082 et 9090 | 8082 et 9090 |
-| Diploma Registry | SOAP et Actuator HTTP | aucun par défaut; debug : 8083 | 8083 |
+| Matching Service | gRPC interne; Actuator sur le management privé | aucun par défaut; debug : 8082 et 9090 | 8082, 9090 et management 9080 |
+| Diploma Registry | SOAP; Actuator sur le management privé | aucun par défaut; debug : 8083 | 8083 et management 9080 |
 | Interview Service | API REST | 8086 | 8086 |
 | Document Service | API REST | 8087 | 8087 |
 | Notification Service | SMTP/RabbitMQ consumer | 8088 | 8088 |
@@ -369,8 +369,10 @@ candidature absente et `409` candidature non prête ou déjà décidée.
 `contracts/openapi.yaml` décrit l'API REST. Le Swagger UI de Recruitment est
 accessible directement sur `http://localhost:8084/swagger-ui/index.html` et
 est volontairement public en développement; seules les opérations métier
-exigent un jeton. L'endpoint `/actuator/health` est public et ne révèle que
-l'état agrégé; les autres endpoints Actuator ne sont pas exposés publiquement.
+exigent un jeton. La Gateway fournit un endpoint de santé minimal
+`/actuator/health` sur son port HTTP et ne révèle que l'état agrégé. Les
+endpoints Actuator des services Spring écoutent sur le port de management
+interne 9080, non publié; `/actuator/prometheus` n'est pas routé par la Gateway.
 La même exigence JWT s'applique aux routes métier d'Interview et Document,
 y compris lorsqu'elles sont appelées directement sur leurs ports hôte 8086 et
 8087. Notification ne publie pas d'API métier HTTP : il consomme RabbitMQ;
@@ -669,14 +671,15 @@ Endpoints de santé :
 
 | Service | URL |
 |---|---|
-| API Gateway | `http://localhost:8085/actuator/health` |
-| Recruitment | `http://localhost:8084/actuator/health` |
-| Matching | Healthcheck interne Compose : `http://matching-service:8082/actuator/health` |
-| Diploma Registry | Healthcheck interne Compose : `http://diploma-registry-service:8083/actuator/health` |
+| API Gateway | `http://localhost:8085/actuator/health` (signal minimal public) |
+| Recruitment | Healthcheck Compose : `http://recruitment-service:9080/actuator/health` |
+| Matching | Healthcheck Compose : `http://matching-service:9080/actuator/health` |
+| Diploma Registry | Healthcheck Compose : `http://diploma-registry-service:9080/actuator/health` |
 
 Matching et Diploma Registry ne publient aucun port hôte par défaut. Pour
-interroger ces healthchecks depuis l'hôte, activer
-`docker-compose.debug.yml`; `/actuator/health` reste un endpoint public limité.
+interroger les endpoints métier internes depuis l'hôte, activer
+`docker-compose.debug.yml`. Le port management 9080 n'est jamais publié dans
+Compose.
 
 Pour tester le parcours métier dans Postman :
 
@@ -755,3 +758,63 @@ mvn -pl diploma-registry-service -am test
 Les tests existants couvrent notamment le routage de la passerelle, les règles
 de recrutement, le traitement des candidatures, le calcul et le service gRPC,
 ainsi que l'endpoint et l'intégration SOAP.
+
+## 13. Observabilité
+
+La pile de base conserve les mêmes conteneurs. Zipkin, Prometheus et Grafana
+sont ajoutés uniquement avec le profil `observability` :
+
+```powershell
+docker compose --profile observability up --build -d
+docker compose --profile observability ps
+```
+
+| Outil | Adresse | Usage |
+|---|---|---|
+| Zipkin | `http://localhost:9411` | Recherche des traces distribuées |
+| Prometheus | `http://localhost:9091` | Cibles, requêtes PromQL et métriques brutes |
+| Grafana | `http://localhost:3001` | Tableau provisionné « RecruitHub Overview » |
+
+Grafana utilise le compte local de démonstration `admin` /
+`admin-demo-only`; ne pas le réutiliser hors du poste de développement. Le
+tableau s'actualise toutes les 5 secondes sur une fenêtre initiale de 15
+minutes. Il présente le débit et le p95 HTTP par service, les circuits
+SOAP/gRPC, les appels refusés et reprises, les candidatures en attente,
+les erreurs HTTP et l'état des cibles Prometheus.
+
+Actuator écoute sur `9080` dans le réseau Compose. Ce port de management n'est
+pas publié sur l'hôte; le port de l'application et la Gateway ne servent donc
+pas `/actuator/prometheus`. Les healthchecks Compose interrogent le port privé.
+Prometheus collecte les sept services Java. Le taux d'échantillonnage des
+traces est configurable par `TRACING_SAMPLING_PROBABILITY` (1.0 en
+développement). La propagation W3C porte le contexte HTTP vers Recruitment,
+puis vers le registre SOAP et Matching gRPC; les observations RabbitMQ
+propagent aussi le contexte aux consommateurs Notification et Interview.
+Le registre compte les `traceparent` reçus dans
+`recruithub_trace_context_received_total`.
+
+Pour retrouver une trace de candidature complète :
+
+1. Créer une candidature dans l'interface (`http://localhost:3000`) ou envoyer
+   `POST /api/v1/candidatures` à la Gateway (`http://localhost:8085`) avec un
+   jeton candidat valide.
+2. Dans Zipkin, rechercher le service `api-gateway`, puis sélectionner la
+   requête `POST /api/v1/candidatures` dans les dernières minutes.
+3. Ouvrir la trace et vérifier les spans des services `api-gateway`,
+   `recruitment-service`, `diploma-registry-service` et `matching-service`.
+   Les logs Java incluent aussi `traceId` et `spanId` pour recouper les appels.
+
+Démo panne/récupération (environ cinq minutes) :
+
+1. Envoyer une candidature et retrouver ses quatre spans dans Zipkin.
+2. Arrêter Matching : `docker compose stop matching-service`. Envoyer plusieurs
+   candidatures, puis ouvrir le tableau de bord dans Grafana. Le circuit gRPC
+   passe à l'état ouvert, les appels refusés augmentent et la jauge
+   `SCORING_PENDING` monte.
+3. Redémarrer Matching : `docker compose start matching-service`. Après son
+   healthcheck, les reprises du `ApplicationRetryScheduler` recalculent les
+   scores; la jauge `SCORING_PENDING` baisse et le circuit revient à fermé.
+
+Les métriques de statut n'utilisent que des valeurs fixes; aucun identifiant
+de candidat ou e-mail ne sert d'étiquette. Les tests Micrometer et de
+propagation ne nécessitent pas de conteneur Zipkin ou Prometheus.

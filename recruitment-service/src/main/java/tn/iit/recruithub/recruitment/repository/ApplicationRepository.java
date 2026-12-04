@@ -17,6 +17,7 @@ public interface ApplicationRepository extends JpaRepository<JobApplication, Lon
     Optional<JobApplication> findByCandidateIdAndOfferId(Long candidateId, Long offerId);
     List<JobApplication> findByStatusIn(List<ApplicationStatus> statuses);
     List<JobApplication> findByStatusAndSubmittedAtBefore(ApplicationStatus status, Instant cutoff);
+    long countByStatus(ApplicationStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select application from JobApplication application where application.id = :id")

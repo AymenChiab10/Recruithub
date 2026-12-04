@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: RecruitHub
+    orgId: 1
+    folder: RecruitHub
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

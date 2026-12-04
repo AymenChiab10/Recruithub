@@ -15,6 +15,9 @@ Plateforme de recrutement sécurisée : gestion REST, authentification Keycloak/
 | `notification-service` | Consommateur RabbitMQ + SMTP | 8088 |
 | `frontend` | SPA React/Vite | 3000 |
 | Keycloak | OIDC, JWT RS256/JWKS | 8090 |
+| Zipkin (profil `observability`) | Traces distribuées | 9411 |
+| Prometheus (profil `observability`) | Métriques | 9091 |
+| Grafana (profil `observability`) | Tableau de bord | 3001 |
 
 Les contrats partagés sont dans [`contracts/`](contracts/); le WSDL et le schéma XSD du registre SOAP sont dans les ressources de `diploma-registry-service`. La passerelle et les services valident les JWT. Les candidatures, décisions, entretiens et événements de cycle de vie déclenchent des notifications asynchrones. Le traitement planifié reprend les candidatures en attente.
 
@@ -41,6 +44,19 @@ Le service de recrutement utilise H2 par défaut pour le développement local. L
 ```powershell
 docker compose up --build
 ```
+
+Pour démarrer la pile de démonstration avec les outils d'observabilité :
+
+```powershell
+docker compose --profile observability up --build -d
+```
+
+Zipkin est disponible sur `http://localhost:9411`, Prometheus sur
+`http://localhost:9091` et Grafana sur `http://localhost:3001` (compte local
+de démonstration `admin` / `admin-demo-only`). Actuator écoute sur le port
+interne non publié `9080`; `/actuator/prometheus` n'est pas exposé par la
+Gateway ni par un port hôte. Le [guide](GUIDE_PROJET.md) décrit la recherche
+d'une trace complète et le scénario de panne Matching.
 
 La pile inclut les services applicatifs, six bases PostgreSQL, Keycloak, RabbitMQ, Mailpit et RustFS. L’interface web est sur `http://localhost:3000`; l’API passe par la passerelle sur `http://localhost:8085`. La santé de la gateway est publique sur `http://localhost:8085/actuator/health`.
 
@@ -72,9 +88,10 @@ Outils locaux :
 - RustFS Console : `http://localhost:9001` (`recruithub-rustfs` / `recruithub-rustfs-dev`); le bucket `recruithub-private` n’a pas de policy publique.
 - Swagger Recruitment : `http://localhost:8084/swagger-ui/index.html`.
 
-Swagger Recruitment et les endpoints `/actuator/health` restent publics pour
-la documentation et les healthchecks. Les autres endpoints Actuator ne sont
-pas exposés sans authentification. Les URL `localhost:8082` et `localhost:8083`
+Swagger Recruitment reste public; seul le signal sante minimal de la Gateway est `/actuator/health`.
+Le management Actuator des services Java écoute sur le port interne privé 9080,
+non publié sur l'hôte. Aucun endpoint Actuator n'est routé par la Gateway.
+Les URL `localhost:8082` et `localhost:8083`
 ne sont donc pas disponibles avec la configuration Compose par défaut.
 Notification Service conserve les événements traités dans `processed_event`;
 après trois tentatives, les messages en échec arrivent dans

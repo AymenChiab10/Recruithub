@@ -6,6 +6,6 @@ RUN mvn -pl document-service -am -DskipTests package
 FROM eclipse-temurin:21-jre
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=build /workspace/document-service/target/document-service-0.0.1-SNAPSHOT.jar /app.jar
-EXPOSE 8087
-HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=10 CMD curl -fsS http://localhost:8087/actuator/health || exit 1
+EXPOSE 8087 9080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=10 CMD curl -fsS http://localhost:9080/actuator/health || exit 1
 ENTRYPOINT ["java", "-jar", "/app.jar"]
