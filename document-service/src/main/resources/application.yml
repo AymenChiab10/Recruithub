@@ -1,0 +1,46 @@
+server:
+  port: 8087
+
+spring:
+  application:
+    name: document-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:documents;DB_CLOSE_DELAY=-1}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8090/realms/recruithub/protocol/openid-connect/certs}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
+recruithub:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8090/realms/recruithub}
+  recruitment:
+    url: ${RECRUITMENT_SERVICE_URL:http://localhost:8084}
+  documents:
+    bucket: ${MINIO_BUCKET:recruithub-private}
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ACCESS_KEY:recruithub-minio}
+    secret-key: ${MINIO_SECRET_KEY:recruithub-minio-dev}
+    region: ${MINIO_REGION:us-east-1}
+    presign-seconds: ${MINIO_PRESIGN_SECONDS:120}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

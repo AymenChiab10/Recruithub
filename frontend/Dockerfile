@@ -2,7 +2,9 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 ARG VITE_API_BASE_URL=http://localhost:8085
+ARG VITE_KEYCLOAK_URL=http://localhost:8090
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+ENV VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL
 
 COPY package.json package-lock.json ./
 RUN npm ci

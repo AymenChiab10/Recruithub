@@ -20,10 +20,13 @@ import { PageHeader } from "../components/PageHeader";
 import { SidePanel } from "../components/SidePanel";
 import { useToast } from "../hooks/useToast";
 import { getFriendlyError } from "../lib/errors";
+import { useAuth } from "../auth/useAuth";
 
 export function OffersPage() {
   const queryClient = useQueryClient();
   const offers = useOffers();
+  const { role } = useAuth();
+  const canManage = role === "recruiter" || role === "admin";
   const { notify } = useToast();
   const [search, setSearch] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
@@ -80,10 +83,12 @@ export function OffersPage() {
   return (
     <section>
       <PageHeader
-        actions={<button className="button button-primary" onClick={openCreate} type="button"><Plus size={15} /> Nouvelle offre</button>}
-        description="Définissez les besoins avec précision pour faire émerger les bons matchs."
-        eyebrow="OPPORTUNITÉS · REST"
-        title="Des rôles qui donnent envie."
+        actions={canManage ? <button className="button button-primary" onClick={openCreate} type="button"><Plus size={15} /> Nouvelle offre</button> : undefined}
+        description={canManage
+          ? "Définissez les besoins avec précision pour faire émerger les bons matchs."
+          : "Découvrez les opportunités publiées par les recruteurs et trouvez celle qui vous correspond."}
+        eyebrow={canManage ? "OPPORTUNITÉS · REST" : "OFFRES · REST"}
+        title={canManage ? "Des rôles qui donnent envie." : "Les opportunités à découvrir."}
       />
       {offers.isError && <ErrorBanner error={offers.error} retry={() => void offers.refetch()} />}
       <div className="toolbar">
@@ -106,42 +111,48 @@ export function OffersPage() {
           variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.045 } } }}
         >
           {filtered.map((offer) => (
-            <OfferCard key={offer.id} offer={offer} onDelete={() => setDeleteTarget(offer)} onEdit={() => openEdit(offer)} />
+            <OfferCard canManage={canManage} key={offer.id} offer={offer} onDelete={() => setDeleteTarget(offer)} onEdit={() => openEdit(offer)} />
           ))}
         </motion.div>
       ) : (
         <EmptyState
-          action={<button className="button button-primary" onClick={openCreate} type="button"><Plus size={14} /> Créer la première offre</button>}
-          description={search ? "Aucune offre ne correspond à cette recherche." : "Créez une opportunité pour commencer à recevoir des candidatures."}
-          title={search ? "Aucun résultat" : "À vous d’ouvrir le jeu"}
+          action={canManage ? <button className="button button-primary" onClick={openCreate} type="button"><Plus size={14} /> Créer la première offre</button> : undefined}
+          description={search
+            ? "Aucune offre ne correspond à cette recherche."
+            : canManage
+              ? "Créez une opportunité pour commencer à recevoir des candidatures."
+              : "Les nouvelles opportunités publiées apparaîtront ici."}
+          title={search ? "Aucun résultat" : canManage ? "À vous d’ouvrir le jeu" : "Aucune offre disponible"}
         />
       )}
-      <SidePanel
+      {canManage && <SidePanel
         description="Le titre est obligatoire; les autres champs suivent le contrat REST."
         onClose={closePanel}
         open={panelOpen}
         title={editing ? "Modifier l’offre" : "Nouvelle offre"}
       >
         <OfferForm offer={editing} onSave={saveOffer} pending={save.isPending} />
-      </SidePanel>
-      <ConfirmDialog
+      </SidePanel>}
+      {canManage && <ConfirmDialog
         description={`Cette action supprimera l’offre « ${deleteTarget?.title ?? ""} » et ne pourra pas être annulée.`}
         onCancel={() => setDeleteTarget(undefined)}
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
         open={Boolean(deleteTarget)}
         pending={remove.isPending}
         title="Supprimer cette offre ?"
-      />
+      />}
     </section>
   );
 }
 
 function OfferCard({
   offer,
+  canManage,
   onEdit,
   onDelete,
 }: {
   offer: Offer;
+  canManage: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -159,10 +170,10 @@ function OfferCard({
           <h3>{offer.title}</h3>
           <p>Offre #{offer.id}</p>
         </div>
-        <div className="entity-actions">
+        {canManage && <div className="entity-actions">
           <button aria-label={`Modifier ${offer.title}`} className="icon-action" onClick={onEdit} type="button"><Pencil size={14} /></button>
           <button aria-label={`Supprimer ${offer.title}`} className="icon-action danger" onClick={onDelete} type="button"><Trash2 size={14} /></button>
-        </div>
+        </div>}
       </div>
       <p className="entity-description">{offer.description || "Aucune description renseignée."}</p>
       <div className="entity-meta">

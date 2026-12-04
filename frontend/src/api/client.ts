@@ -1,3 +1,5 @@
+import { keycloak } from "../auth/keycloak";
+
 const apiBaseUrl = (
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8085"
 ).replace(/\/+$/, "");
@@ -40,16 +42,28 @@ export async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
+  if (!keycloak.authenticated) {
+    throw new ApiError("Une session RecruitHub est requise.", 401);
+  }
+  try {
+    await keycloak.updateToken(30);
+  } catch {
+    throw new ApiError("La session a expiré. Reconnectez-vous, puis réessayez.", 401);
+  }
+
   let response: Response;
   try {
+    const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
     response = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
       headers: {
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.body && !isFormData ? { "Content-Type": "application/json" } : {}),
+        Authorization: `Bearer ${keycloak.token}`,
         ...init?.headers,
       },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(
       "Connexion impossible. Vérifiez que l’API Gateway est démarrée, puis réessayez.",
       0,

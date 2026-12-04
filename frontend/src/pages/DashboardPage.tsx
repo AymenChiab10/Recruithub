@@ -22,6 +22,7 @@ import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApplications, useCandidates, useGatewayHealth, useOffers } from "../api/queries";
 import { formatDate, getStatusCopy, isRetryableStatus } from "../lib/status";
+import { useAuth } from "../auth/useAuth";
 
 function AnimatedCount({ value }: { value: number }) {
   const count = useMotionValue(0);
@@ -38,6 +39,141 @@ function AnimatedCount({ value }: { value: number }) {
 }
 
 export function DashboardPage() {
+  const { role } = useAuth();
+  if (role === "candidate") return <CandidateDashboard />;
+  if (role === "recruiter" || role === "admin") return <RecruiterDashboard />;
+  return (
+    <section>
+      <PageHeader
+        description="Ce compte ne possède pas de rôle RecruitHub reconnu."
+        eyebrow="ACCÈS REFUSÉ"
+        title="Aucun rôle attribué."
+      />
+    </section>
+  );
+}
+
+function CandidateDashboard() {
+  const { name } = useAuth();
+  const candidates = useCandidates();
+  const offers = useOffers();
+  const applications = useApplications();
+  const loading = candidates.isLoading || offers.isLoading || applications.isLoading;
+  const error = candidates.error ?? offers.error ?? applications.error;
+  const candidate = candidates.data?.[0];
+  const applicationList = applications.data ?? [];
+  const pending = applicationList.filter((item) => isRetryableStatus(item.status)).length;
+  const recent = [...applicationList]
+    .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt))
+    .slice(0, 5);
+
+  function retryAll() {
+    void Promise.all([candidates.refetch(), offers.refetch(), applications.refetch()]);
+  }
+
+  return (
+    <section>
+      <PageHeader
+        description="Suivez vos candidatures, consultez les offres et gardez votre profil à jour."
+        eyebrow="ESPACE CANDIDAT"
+        title={`Bonjour ${candidate?.firstName ?? name}.`}
+        actions={<Link className="button button-primary" to="/offers"><BriefcaseBusiness size={14} /> Voir les offres</Link>}
+      />
+      {error && <ErrorBanner error={error} retry={retryAll} />}
+      {loading ? (
+        <Skeleton rows={4} />
+      ) : (
+        <>
+          <div className="metric-grid">
+            <MetricCard
+              icon={<FileText size={16} />}
+              label="Mes candidatures"
+              note="Demandes envoyées"
+              value={applicationList.length}
+            />
+            <MetricCard
+              icon={<Clock3 size={16} />}
+              label="En cours"
+              note="Diplôme ou score en attente"
+              tone="orange"
+              value={pending}
+            />
+            <MetricCard
+              icon={<BriefcaseBusiness size={16} />}
+              label="Offres disponibles"
+              note="À consulter"
+              tone="green"
+              value={offers.data?.length ?? 0}
+            />
+          </div>
+          <div className="dashboard-grid">
+            <section aria-labelledby="candidate-recent-title" className="glass-card dashboard-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2 id="candidate-recent-title">Mes candidatures récentes</h2>
+                  <p>Le suivi de vos démarches</p>
+                </div>
+                <Link className="subtle-link" to="/applications">Tout voir <ArrowUpRight size={12} /></Link>
+              </div>
+              {recent.length ? (
+                <div className="recent-list">
+                  {recent.map((application) => (
+                    <div className="recent-row" key={application.id}>
+                      <span className="avatar"><FileText size={15} /></span>
+                      <div className="recent-copy">
+                        <strong>{offers.data?.find((offer) => offer.id === application.offerId)?.title ?? `Offre #${application.offerId}`}</strong>
+                        <span>{formatDate(application.submittedAt)}</span>
+                      </div>
+                      <StatusBadge status={application.status} />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="chart-empty">Vos candidatures apparaîtront ici. Consultez les offres pour commencer.</p>
+              )}
+            </section>
+            <section aria-labelledby="candidate-profile-title" className="glass-card dashboard-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2 id="candidate-profile-title">Mon profil</h2>
+                  <p>Les informations utilisées pour vos candidatures</p>
+                </div>
+                <Users size={17} className="text-grpc" />
+              </div>
+              {candidate ? (
+                <>
+                  <p className="entity-description"><strong>{candidate.firstName} {candidate.lastName}</strong><br />{candidate.email}</p>
+                  <div className="entity-meta">
+                    {(candidate.skills ?? []).map((skill) => <span className="chip chip-blue" key={skill}>{skill}</span>)}
+                    {!candidate.skills?.length && <span className="chip">Ajoutez vos compétences</span>}
+                  </div>
+                </>
+              ) : (
+                <p className="chart-empty">Complétez votre profil pour pouvoir postuler aux offres.</p>
+              )}
+              <Link className="button button-quiet" to="/candidates">{candidate ? "Mettre à jour mon profil" : "Créer mon profil"}</Link>
+            </section>
+            <section className="glass-card dashboard-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Prochaines étapes</h2>
+                  <p>Tout ce qu’il faut pour avancer</p>
+                </div>
+              </div>
+              <div className="quick-actions">
+                <Link className="button button-quiet" to="/applications"><FileText size={14} /> Suivre mes candidatures</Link>
+                <Link className="button button-quiet" to="/documents"><FileText size={14} /> Mes documents</Link>
+                <Link className="button button-primary" to="/offers"><BriefcaseBusiness size={14} /> Parcourir les offres</Link>
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function RecruiterDashboard() {
   const candidates = useCandidates();
   const offers = useOffers();
   const applications = useApplications();

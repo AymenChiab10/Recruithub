@@ -1,0 +1,105 @@
+{
+  "realm": "recruithub",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "candidate" },
+      { "name": "recruiter" },
+      { "name": "admin" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "recruithub-services",
+      "name": "RecruitHub internal service client",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "RecruitHubServicesDevOnly!23",
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "recruithub-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "recruithub-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "recruithub-spa",
+      "name": "RecruitHub SPA",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3000/*", "https://oauth.pstmn.io/v1/callback"],
+      "webOrigins": ["http://localhost:3000", "https://oauth.pstmn.io"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "recruithub-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "recruithub-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "candidate",
+      "enabled": true,
+      "email": "demo@example.test",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Candidate",
+      "credentials": [{ "type": "password", "value": "CandidateDevOnly!23", "temporary": false }],
+      "realmRoles": ["candidate"]
+    },
+    {
+      "username": "recruiter",
+      "enabled": true,
+      "email": "recruiter@example.test",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Recruiter",
+      "credentials": [{ "type": "password", "value": "RecruiterDevOnly!23", "temporary": false }],
+      "realmRoles": ["recruiter"]
+    },
+    {
+      "username": "platform-admin",
+      "enabled": true,
+      "email": "admin@example.test",
+      "emailVerified": true,
+      "firstName": "Platform",
+      "lastName": "Admin",
+      "credentials": [{ "type": "password", "value": "AdminDevOnly!23", "temporary": false }],
+      "realmRoles": ["admin"],
+      "clientRoles": {
+        "realm-management": ["realm-admin"]
+      }
+    }
+  ]
+}

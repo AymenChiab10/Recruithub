@@ -9,4 +9,8 @@ export const routes = {
   ranking: (offerId: number) => `${API_PREFIX}/offers/${offerId}/ranking`,
   applications: `${API_PREFIX}/candidatures`,
   application: (id: number) => `${API_PREFIX}/candidatures/${id}`,
+  interviews: `${API_PREFIX}/interviews`,
+  interview: (id: number) => `${API_PREFIX}/interviews/${id}`,
+  documents: `${API_PREFIX}/documents`,
+  document: (id: string) => `${API_PREFIX}/documents/${id}`,
 } as const;

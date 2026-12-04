@@ -7,7 +7,205 @@ servers:
     description: API Gateway démarrée localement
   - url: http://localhost:8085
     description: API Gateway accessible depuis l'hôte avec Docker Compose
+security:
+  - bearerAuth: []
 paths:
+  /api/v1/interviews:
+    post:
+      summary: Create an interview for a valid application
+      description: Recruiters and administrators only. The candidate email is resolved from the protected Recruitment API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterviewRequest'
+      responses:
+        '201':
+          description: Interview created; participants are notified asynchronously
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Interview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Missing or invalid JWT
+        '403':
+          description: Recruiter or administrator role required
+    get:
+      summary: List interviews visible to the current user
+      description: Candidates see only interviews where they are a participant; recruiters and administrators see all.
+      responses:
+        '200':
+          description: Interviews found
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Interview'
+        '401':
+          description: Missing or invalid JWT
+  /api/v1/interviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Read an interview
+      responses:
+        '200':
+          description: Interview found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Interview'
+        '403':
+          description: User is not an interview participant
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/interviews/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      summary: Confirm, cancel, or complete an interview
+      description: Valid transitions are CREATED→CONFIRMED/CANCELLED and CONFIRMED→CANCELLED/COMPLETED. Completion is recruiter/admin only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [CONFIRMED, CANCELLED, COMPLETED]
+      responses:
+        '200':
+          description: Status changed and participant notifications published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Interview'
+        '403':
+          description: User is not allowed to perform this transition
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/documents:
+    post:
+      summary: Upload a private CV/document for an application
+      description: PDF or DOCX only; maximum 10 MiB. Access to the application is rechecked by Recruitment Service.
+      parameters:
+        - name: applicationId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Metadata stored; object is kept in a private RustFS S3-compatible bucket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Missing or invalid JWT
+        '403':
+          description: No access to this application
+        '413':
+          description: File exceeds 10 MiB
+        '415':
+          description: Only validated PDF and DOCX files are accepted
+    get:
+      summary: List documents attached to an application
+      parameters:
+        - name: applicationId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Authorized document metadata
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Document'
+        '403':
+          description: No access to this application
+  /api/v1/documents/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Read authorized document metadata
+      responses:
+        '200':
+          description: Document metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '403':
+          description: No access to the document's application
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/documents/{id}/download-url:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Create a short-lived URL for an authorized document
+      description: The URL is generated only after application ownership/access validation and expires after 120 seconds by default.
+      responses:
+        '200':
+          description: Presigned download URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, downloadUrl, expiresAt]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  downloadUrl:
+                    type: string
+                    format: uri
+                  expiresAt:
+                    type: string
+                    format: date-time
+        '403':
+          description: No access to the document's application
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/candidates:
     post:
       summary: Create a candidate
@@ -275,6 +473,11 @@ paths:
         '502':
           $ref: '#/components/responses/BadGateway'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     Id:
       name: id
@@ -315,6 +518,66 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    InterviewRequest:
+      type: object
+      required: [applicationId, startsAt, endsAt]
+      properties:
+        applicationId:
+          type: integer
+          format: int64
+        startsAt:
+          type: string
+          format: date-time
+          description: UTC instant with an explicit timezone offset
+        endsAt:
+          type: string
+          format: date-time
+        meetingUrl:
+          type: string
+          format: uri
+          nullable: true
+    Interview:
+      allOf:
+        - $ref: '#/components/schemas/InterviewRequest'
+        - type: object
+          required: [id, candidateEmail, recruiterEmail, status, createdAt]
+          properties:
+            id:
+              type: integer
+              format: int64
+            candidateEmail:
+              type: string
+              format: email
+            recruiterEmail:
+              type: string
+              format: email
+            status:
+              type: string
+              enum: [CREATED, CONFIRMED, CANCELLED, COMPLETED]
+            createdAt:
+              type: string
+              format: date-time
+    Document:
+      type: object
+      required: [id, applicationId, fileName, contentType, sizeBytes, uploadedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        applicationId:
+          type: integer
+          format: int64
+        fileName:
+          type: string
+        contentType:
+          type: string
+          enum: [application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document]
+        sizeBytes:
+          type: integer
+          format: int64
+        uploadedAt:
+          type: string
+          format: date-time
     CandidateRequest:
       type: object
       required: [firstName, lastName, email]
@@ -400,14 +663,12 @@ components:
           type: string
           enum:
             - RECEIVED
-            - DIPLOMA_VERIFIED
             - DIPLOMA_NOT_FOUND
             - DIPLOMA_PENDING_VERIFICATION
             - SCORING_PENDING
             - SCORED
             - ACCEPTED
             - REJECTED
-            - PENDING
         submittedAt:
           type: string
           format: date-time

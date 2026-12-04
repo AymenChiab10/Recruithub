@@ -1,0 +1,46 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: interview-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:interviews;DB_CLOSE_DELAY=-1}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8090/realms/recruithub/protocol/openid-connect/certs}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:recruithub}
+    password: ${RABBITMQ_PASSWORD:recruithub-dev}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+recruithub:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8090/realms/recruithub}
+  recruitment:
+    url: ${RECRUITMENT_SERVICE_URL:http://localhost:8084}
+  events:
+    enabled: ${RABBITMQ_EVENTS_ENABLED:false}
+    exchange: recruithub.events
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

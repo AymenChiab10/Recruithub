@@ -2,6 +2,10 @@ package tn.iit.recruithub.recruitment.web;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,34 +37,55 @@ public class RecruitmentController {
 
     @PostMapping("/candidates")
     @ResponseStatus(HttpStatus.CREATED)
-    public CandidateResponse createCandidate(@Valid @RequestBody CandidateRequest request) {
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
+    public CandidateResponse createCandidate(@Valid @RequestBody CandidateRequest request,
+                                             Authentication authentication) {
+        if (hasRole(authentication, "CANDIDATE") && !verifiedEmail(authentication).equalsIgnoreCase(request.email())) {
+            throw new AccessDeniedException("A candidate can only create a profile for their verified email");
+        }
         return service.createCandidate(request);
     }
 
     @GetMapping("/candidates")
-    public List<CandidateResponse> getCandidates() {
-        return service.findCandidates();
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
+    public List<CandidateResponse> getCandidates(Authentication authentication) {
+        List<CandidateResponse> candidates = service.findCandidates();
+        if (hasRole(authentication, "CANDIDATE")) {
+            String email = verifiedEmail(authentication);
+            return candidates.stream().filter(candidate -> candidate.email().equalsIgnoreCase(email)).toList();
+        }
+        return candidates;
     }
 
     @GetMapping("/candidates/{id}")
-    public CandidateResponse getCandidate(@PathVariable Long id) {
-        return service.findCandidate(id);
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
+    public CandidateResponse getCandidate(@PathVariable Long id, Authentication authentication) {
+        CandidateResponse candidate = service.findCandidate(id);
+        assertCandidateOwner(authentication, candidate.email());
+        return candidate;
     }
 
     @PutMapping("/candidates/{id}")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
     public CandidateResponse updateCandidate(@PathVariable Long id,
-                                             @Valid @RequestBody CandidateRequest request) {
+                                             @Valid @RequestBody CandidateRequest request,
+                                             Authentication authentication) {
+        CandidateResponse existing = service.findCandidate(id);
+        assertCandidateOwner(authentication, existing.email());
+        assertCandidateOwner(authentication, request.email());
         return service.updateCandidate(id, request);
     }
 
     @DeleteMapping("/candidates/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
     public void deleteCandidate(@PathVariable Long id) {
         service.deleteCandidate(id);
     }
 
     @PostMapping("/offers")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
     public OfferResponse createOffer(@Valid @RequestBody OfferRequest request) {
         return service.createOffer(request);
     }
@@ -76,6 +101,7 @@ public class RecruitmentController {
     }
 
     @PutMapping("/offers/{id}")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
     public OfferResponse updateOffer(@PathVariable Long id,
                                      @Valid @RequestBody OfferRequest request) {
         return service.updateOffer(id, request);
@@ -83,34 +109,86 @@ public class RecruitmentController {
 
     @DeleteMapping("/offers/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
     public void deleteOffer(@PathVariable Long id) {
         service.deleteOffer(id);
     }
 
     @PostMapping("/candidatures")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApplicationResponse createApplication(@Valid @RequestBody ApplicationRequest request) {
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
+    public ApplicationResponse createApplication(@Valid @RequestBody ApplicationRequest request,
+                                                 Authentication authentication) {
+        if (hasRole(authentication, "CANDIDATE")) {
+            CandidateResponse candidate = service.findCandidate(request.candidateId());
+            assertCandidateOwner(authentication, candidate.email());
+        }
         return service.createApplication(request);
     }
 
     @GetMapping("/candidatures")
-    public List<ApplicationResponse> getApplications() {
-        return service.findApplications();
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
+    public List<ApplicationResponse> getApplications(Authentication authentication) {
+        List<ApplicationResponse> applications = service.findApplications();
+        if (hasRole(authentication, "CANDIDATE")) {
+            String email = verifiedEmail(authentication);
+            List<Long> ownedCandidateIds = service.findCandidates().stream()
+                    .filter(candidate -> candidate.email().equalsIgnoreCase(email))
+                    .map(CandidateResponse::id).toList();
+            return applications.stream().filter(app -> ownedCandidateIds.contains(app.candidateId())).toList();
+        }
+        return applications;
     }
 
     @GetMapping("/candidatures/{id}")
-    public ApplicationResponse getApplication(@PathVariable Long id) {
-        return service.findApplication(id);
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
+    public ApplicationResponse getApplication(@PathVariable Long id, Authentication authentication) {
+        ApplicationResponse application = service.findApplication(id);
+        assertApplicationOwner(authentication, application);
+        return application;
     }
 
     @DeleteMapping("/candidatures/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
     public void deleteApplication(@PathVariable Long id) {
         service.deleteApplication(id);
     }
 
     @GetMapping("/offers/{offerId}/ranking")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
     public List<RankedApplicationResponse> rankApplications(@PathVariable Long offerId) {
         return service.rankApplications(offerId);
+    }
+
+    private void assertApplicationOwner(Authentication authentication, ApplicationResponse application) {
+        if (hasRole(authentication, "CANDIDATE")) {
+            CandidateResponse candidate = service.findCandidate(application.candidateId());
+            assertCandidateOwner(authentication, candidate.email());
+        }
+    }
+
+    private void assertCandidateOwner(Authentication authentication, String candidateEmail) {
+        if (hasRole(authentication, "CANDIDATE")
+                && !verifiedEmail(authentication).equalsIgnoreCase(candidateEmail)) {
+            throw new AccessDeniedException("Candidates may access only their own profile and applications");
+        }
+    }
+
+    private String verifiedEmail(Authentication authentication) {
+        if (!(authentication instanceof JwtAuthenticationToken jwt)
+                || !Boolean.TRUE.equals(jwt.getToken().getClaimAsBoolean("email_verified"))) {
+            throw new AccessDeniedException("A verified email address is required");
+        }
+        String email = jwt.getToken().getClaimAsString("email");
+        if (email == null || email.isBlank()) {
+            throw new AccessDeniedException("The access token has no email address");
+        }
+        return email;
+    }
+
+    private boolean hasRole(Authentication authentication, String role) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role));
     }
 }

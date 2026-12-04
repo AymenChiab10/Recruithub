@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   BriefcaseBusiness,
+  CalendarClock,
   ChevronLeft,
   ChevronRight,
   Command,
+  FileText,
   LayoutDashboard,
+  LogOut,
   Moon,
   Sun,
   Trophy,
@@ -17,14 +20,26 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Suspense, type ReactNode } from "react";
 import { useGatewayHealth } from "../api/queries";
 import { Skeleton } from "./Feedback";
+import { useAuth } from "../auth/useAuth";
 
 const navigation = [
   { to: "/", label: "Vue d’ensemble", icon: LayoutDashboard },
   { to: "/candidates", label: "Candidats", icon: Users },
   { to: "/offers", label: "Offres", icon: BriefcaseBusiness },
   { to: "/applications", label: "Candidatures", icon: Workflow },
+  { to: "/interviews", label: "Entretiens", icon: CalendarClock },
+  { to: "/documents", label: "Documents", icon: FileText },
   { to: "/ranking", label: "Classement", icon: Trophy },
   { to: "/system", label: "Système", icon: Activity },
+];
+
+const candidateNavigation = [
+  { to: "/", label: "Mon espace", icon: LayoutDashboard },
+  { to: "/candidates", label: "Mon profil", icon: Users },
+  { to: "/offers", label: "Offres", icon: BriefcaseBusiness },
+  { to: "/applications", label: "Mes candidatures", icon: Workflow },
+  { to: "/interviews", label: "Mes entretiens", icon: CalendarClock },
+  { to: "/documents", label: "Mes documents", icon: FileText },
 ];
 
 const routeTitles: Record<string, string> = {
@@ -32,6 +47,8 @@ const routeTitles: Record<string, string> = {
   "/candidates": "Candidats",
   "/offers": "Offres",
   "/applications": "Candidatures",
+  "/interviews": "Entretiens",
+  "/documents": "Documents",
   "/ranking": "Classement",
   "/system": "État du système",
 };
@@ -79,6 +96,10 @@ function Sidebar({
   compact: boolean;
   onToggle: () => void;
 }) {
+  const { role } = useAuth();
+  const items = role === "candidate"
+    ? candidateNavigation
+    : role === "recruiter" || role === "admin" ? navigation : [];
   return (
     <aside className={`sidebar ${compact ? "sidebar-compact" : ""}`}>
       <NavLink aria-label="RecruitHub — accueil" className="brand" to="/">
@@ -93,7 +114,7 @@ function Sidebar({
       <div className="sidebar-rule" />
       <p className="sidebar-label">{compact ? "•" : "ESPACE DE TRAVAIL"}</p>
       <nav aria-label="Navigation principale" className="sidebar-nav">
-        {navigation.map((item) => (
+        {items.map((item) => (
           <NavigationLink key={item.to} {...item} compact={compact} />
         ))}
       </nav>
@@ -119,9 +140,13 @@ function Sidebar({
 }
 
 function MobileNavigation() {
+  const { role } = useAuth();
+  const items = role === "candidate"
+    ? candidateNavigation
+    : role === "recruiter" || role === "admin" ? navigation : [];
   return (
     <nav aria-label="Navigation mobile" className="mobile-nav">
-      {navigation.slice(0, 5).map((item) => (
+      {items.map((item) => (
         <NavigationLink key={item.to} {...item} compact />
       ))}
     </nav>
@@ -151,19 +176,6 @@ function ThemeSwitch() {
   );
 }
 
-function ViewSelector() {
-  const [view, setView] = useState("recruteur");
-  return (
-    <label className="view-selector">
-      <span className="sr-only">Vue actuelle</span>
-      <select aria-label="Choisir la vue" onChange={(event) => setView(event.target.value)} value={view}>
-        <option value="recruteur">Recruteur</option>
-        <option value="candidat">Candidat</option>
-      </select>
-    </label>
-  );
-}
-
 export function PageMotion({ children }: { children: ReactNode }) {
   return (
     <motion.section
@@ -180,6 +192,7 @@ export function PageMotion({ children }: { children: ReactNode }) {
 export function AppLayout() {
   const [compact, setCompact] = useState(false);
   const location = useLocation();
+  const auth = useAuth();
   const health = useGatewayHealth();
   const title = routeTitles[location.pathname] ?? "RecruitHub";
 
@@ -199,7 +212,8 @@ export function AppLayout() {
             <span className={`api-indicator ${health.data?.status === "UP" ? "api-up" : health.isError ? "api-down" : ""}`}>
               <i /> {health.data?.status === "UP" ? "API CONNECTÉE" : health.isError ? "API HORS LIGNE" : "API EN COURS"}
             </span>
-            <ViewSelector />
+            <span className="role-badge">{auth.role ?? "sans rôle"} · {auth.name}</span>
+            <button aria-label="Se déconnecter" className="icon-button" onClick={auth.logout} title="Se déconnecter" type="button"><LogOut size={15} /></button>
             <ThemeSwitch />
           </div>
         </header>

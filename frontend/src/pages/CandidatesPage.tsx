@@ -20,10 +20,14 @@ import { PageHeader } from "../components/PageHeader";
 import { SidePanel } from "../components/SidePanel";
 import { useToast } from "../hooks/useToast";
 import { getFriendlyError } from "../lib/errors";
+import { useAuth } from "../auth/useAuth";
 
 export function CandidatesPage() {
   const queryClient = useQueryClient();
   const candidates = useCandidates();
+  const { role } = useAuth();
+  const isCandidate = role === "candidate";
+  const canCreate = !isCandidate || (!candidates.isLoading && !candidates.data?.length);
   const { notify } = useToast();
   const [search, setSearch] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
@@ -88,14 +92,16 @@ export function CandidatesPage() {
   return (
     <section>
       <PageHeader
-        actions={
+        actions={canCreate ? (
           <button className="button button-primary" onClick={openCreate} type="button">
-            <Plus size={15} /> Nouveau candidat
+            <Plus size={15} /> {isCandidate ? "Créer mon profil" : "Nouveau candidat"}
           </button>
-        }
-        description="Construisez votre vivier et gardez les compétences au premier plan."
-        eyebrow="TALENT POOL · REST"
-        title="Les personnes avant les profils."
+        ) : undefined}
+        description={isCandidate
+          ? "Consultez et mettez à jour les informations associées à votre compte."
+          : "Construisez votre vivier et gardez les compétences au premier plan."}
+        eyebrow={isCandidate ? "ESPACE CANDIDAT · PROFIL" : "TALENT POOL · REST"}
+        title={isCandidate ? "Mon profil." : "Les personnes avant les profils."}
       />
       {candidates.isError && (
         <ErrorBanner error={candidates.error} retry={() => void candidates.refetch()} />
@@ -131,6 +137,7 @@ export function CandidatesPage() {
             <CandidateCard
               candidate={candidate}
               key={candidate.id}
+              canDelete={!isCandidate}
               onDelete={() => setDeleteTarget(candidate)}
               onEdit={() => openEdit(candidate)}
             />
@@ -139,16 +146,20 @@ export function CandidatesPage() {
       ) : (
         <EmptyState
           action={
-            <button className="button button-primary" onClick={openCreate} type="button">
-              <Plus size={14} /> Ajouter le premier candidat
-            </button>
+            canCreate ? (
+              <button className="button button-primary" onClick={openCreate} type="button">
+                <Plus size={14} /> {isCandidate ? "Créer mon profil" : "Ajouter le premier candidat"}
+              </button>
+            ) : undefined
           }
           description={
             search
               ? "Aucun profil ne correspond à cette recherche."
-              : "Les profils créés via l’API apparaîtront ici."
+              : isCandidate
+                ? "Créez votre profil pour pouvoir postuler aux offres."
+                : "Les profils créés via l’API apparaîtront ici."
           }
-          title={search ? "Aucun résultat" : "Votre vivier commence ici"}
+          title={search ? "Aucun résultat" : isCandidate ? "Votre profil commence ici" : "Votre vivier commence ici"}
         />
       )}
       <SidePanel
@@ -163,24 +174,26 @@ export function CandidatesPage() {
           pending={save.isPending}
         />
       </SidePanel>
-      <ConfirmDialog
+      {!isCandidate && <ConfirmDialog
         description={`Cette action supprimera ${deleteTarget?.firstName ?? "ce"} ${deleteTarget?.lastName ?? "profil"} et ne pourra pas être annulée.`}
         onCancel={() => setDeleteTarget(undefined)}
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
         open={Boolean(deleteTarget)}
         pending={remove.isPending}
         title="Supprimer ce candidat ?"
-      />
+      />}
     </section>
   );
 }
 
 function CandidateCard({
   candidate,
+  canDelete,
   onEdit,
   onDelete,
 }: {
   candidate: Candidate;
+  canDelete: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -205,7 +218,7 @@ function CandidateCard({
         </div>
         <div className="entity-actions">
           <button aria-label={`Modifier ${name}`} className="icon-action" onClick={onEdit} type="button"><Pencil size={14} /></button>
-          <button aria-label={`Supprimer ${name}`} className="icon-action danger" onClick={onDelete} type="button"><Trash2 size={14} /></button>
+          {canDelete && <button aria-label={`Supprimer ${name}`} className="icon-action danger" onClick={onDelete} type="button"><Trash2 size={14} /></button>}
         </div>
       </div>
       <div className="entity-meta">

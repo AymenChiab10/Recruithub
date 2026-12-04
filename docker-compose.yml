@@ -41,6 +41,118 @@ services:
       timeout: 3s
       retries: 10
 
+  interview-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: interviews
+      POSTGRES_USER: interviews
+      POSTGRES_PASSWORD: interviews-dev
+    volumes:
+      - interview-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interviews -d interviews"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  document-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: documents
+      POSTGRES_USER: documents
+      POSTGRES_PASSWORD: documents-dev
+    volumes:
+      - document-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documents -d documents"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  notification-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: notifications-dev
+    volumes:
+      - notification-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifications -d notifications"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: AdminConsoleDevOnly!23
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME: http://localhost:8090
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./infra/keycloak/recruithub-realm.json:/opt/keycloak/data/import/recruithub-realm.json:ro
+    ports:
+      - "8090:8080"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000;
+          printf "GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3;
+          IFS= read -r status <&3;
+          [[ "$$status" == *200* ]]'
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: recruithub
+      RABBITMQ_DEFAULT_PASS: recruithub-dev
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: recruithub-rustfs
+      RUSTFS_SECRET_KEY: recruithub-rustfs-dev
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    volumes:
+      - document-objects:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   diploma-registry-service:
     build:
       context: .
@@ -49,11 +161,13 @@ services:
       DB_URL: jdbc:postgresql://diploma-db:5432/diplomas
       DB_USERNAME: diplomas
       DB_PASSWORD: diplomas-dev
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
     depends_on:
       diploma-db:
         condition: service_healthy
-    ports:
-      - "8083:8083"
+      keycloak:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8083/actuator/health || exit 1"]
       interval: 10s
@@ -70,12 +184,15 @@ services:
       DB_USERNAME: matching
       DB_PASSWORD: matching-dev
       GRPC_PORT: 9090
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
     depends_on:
       matching-db:
         condition: service_healthy
-    ports:
-      - "8082:8082"
-      - "9090:9090"
+      keycloak:
+        condition: service_healthy
+    expose:
+      - "9090"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health || exit 1"]
       interval: 10s
@@ -94,12 +211,25 @@ services:
       DIPLOMA_SERVICE_URL: http://diploma-registry-service:8083/ws
       MATCHING_HOST: matching-service
       MATCHING_GRPC_PORT: 9090
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
+      RABBITMQ_EVENTS_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: recruithub
+      RABBITMQ_PASSWORD: recruithub-dev
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/token
+      KEYCLOAK_SERVICE_CLIENT_ID: recruithub-services
+      KEYCLOAK_SERVICE_CLIENT_SECRET: RecruitHubServicesDevOnly!23
     depends_on:
       recruitment-db:
         condition: service_healthy
       diploma-registry-service:
         condition: service_healthy
       matching-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - "8084:8081"
@@ -116,8 +246,18 @@ services:
       dockerfile: api-gateway/Dockerfile
     environment:
       RECRUITMENT_SERVICE_URL: http://recruitment-service:8081
+      INTERVIEW_SERVICE_URL: http://interview-service:8086
+      DOCUMENT_SERVICE_URL: http://document-service:8087
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
     depends_on:
       recruitment-service:
+        condition: service_healthy
+      interview-service:
+        condition: service_healthy
+      document-service:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     ports:
       - "8085:8080"
@@ -128,7 +268,125 @@ services:
       start_period: 30s
       retries: 10
 
+  interview-service:
+    build:
+      context: .
+      dockerfile: interview-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://interview-db:5432/interviews
+      DB_USERNAME: interviews
+      DB_PASSWORD: interviews-dev
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: recruithub
+      RABBITMQ_PASSWORD: recruithub-dev
+      RABBITMQ_EVENTS_ENABLED: "true"
+      RECRUITMENT_SERVICE_URL: http://recruitment-service:8081
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/token
+      KEYCLOAK_SERVICE_CLIENT_ID: recruithub-services
+      KEYCLOAK_SERVICE_CLIENT_SECRET: RecruitHubServicesDevOnly!23
+    depends_on:
+      interview-db:
+        condition: service_healthy
+      recruitment-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "8086:8086"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8086/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 10
+
+  document-service:
+    build:
+      context: .
+      dockerfile: document-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://document-db:5432/documents
+      DB_USERNAME: documents
+      DB_PASSWORD: documents-dev
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/recruithub
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/recruithub/protocol/openid-connect/certs
+      RECRUITMENT_SERVICE_URL: http://recruitment-service:8081
+      MINIO_ENDPOINT: http://rustfs:9000
+      MINIO_PUBLIC_ENDPOINT: http://localhost:9000
+      MINIO_ACCESS_KEY: recruithub-rustfs
+      MINIO_SECRET_KEY: recruithub-rustfs-dev
+    depends_on:
+      document-db:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      recruitment-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    ports:
+      - "8087:8087"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8087/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 10
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://notification-db:5432/notifications
+      DB_USERNAME: notifications
+      DB_PASSWORD: notifications-dev
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: recruithub
+      RABBITMQ_PASSWORD: recruithub-dev
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    ports:
+      - "8088:8088"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8088/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:8085
+        VITE_KEYCLOAK_URL: http://localhost:8090
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
 volumes:
   recruitment-data:
   matching-data:
   diploma-data:
+  interview-data:
+  document-data:
+  rabbitmq-data:
+  document-objects:
+  notification-data:
