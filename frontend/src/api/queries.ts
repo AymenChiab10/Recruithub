@@ -2,6 +2,7 @@ import {
   useQuery,
   type QueryClient,
   type UseQueryResult,
+  useInfiniteQuery,
 } from "@tanstack/react-query";
 import { api } from "./api";
 import type {
@@ -10,12 +11,15 @@ import type {
   HealthResponse,
   Offer,
   RankedApplication,
+  PublicOfferSort,
 } from "./types";
 
 export const queryKeys = {
   candidates: ["candidates"] as const,
   candidate: (id: number) => ["candidate", id] as const,
   offers: ["offers"] as const,
+  publicOffers: (query: string, sort: PublicOfferSort) => ["public-offers", query, sort] as const,
+  publicOffer: (id: number) => ["public-offer", id] as const,
   offer: (id: number) => ["offer", id] as const,
   applications: ["applications"] as const,
   application: (id: number) => ["application", id] as const,
@@ -38,6 +42,23 @@ export function useOffers(): UseQueryResult<Offer[], Error> {
   return useQuery({
     queryKey: queryKeys.offers,
     queryFn: api.offers,
+  });
+}
+
+export function usePublicOffers(query: string, sort: PublicOfferSort) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.publicOffers(query, sort),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.publicOffers({ page: pageParam, size: 12, q: query || undefined, sort }),
+    getNextPageParam: (lastPage) => lastPage.hasNext ? lastPage.page + 1 : undefined,
+  });
+}
+
+export function usePublicOffer(id: number | undefined) {
+  return useQuery({
+    queryKey: id === undefined ? ["public-offer", "none"] : queryKeys.publicOffer(id),
+    queryFn: () => api.publicOffer(id ?? 0),
+    enabled: id !== undefined,
   });
 }
 

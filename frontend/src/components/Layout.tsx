@@ -23,7 +23,7 @@ import { Skeleton } from "./Feedback";
 import { useAuth } from "../auth/useAuth";
 
 const navigation = [
-  { to: "/", label: "Vue d’ensemble", icon: LayoutDashboard },
+  { to: "/dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
   { to: "/candidates", label: "Candidats", icon: Users },
   { to: "/offers", label: "Offres", icon: BriefcaseBusiness },
   { to: "/applications", label: "Candidatures", icon: Workflow },
@@ -34,7 +34,7 @@ const navigation = [
 ];
 
 const candidateNavigation = [
-  { to: "/", label: "Mon espace", icon: LayoutDashboard },
+  { to: "/dashboard", label: "Mon espace", icon: LayoutDashboard },
   { to: "/candidates", label: "Mon profil", icon: Users },
   { to: "/offers", label: "Offres", icon: BriefcaseBusiness },
   { to: "/applications", label: "Mes candidatures", icon: Workflow },
@@ -43,7 +43,7 @@ const candidateNavigation = [
 ];
 
 const routeTitles: Record<string, string> = {
-  "/": "Vue d’ensemble",
+  "/dashboard": "Vue d’ensemble",
   "/candidates": "Candidats",
   "/offers": "Offres",
   "/applications": "Candidatures",
@@ -102,7 +102,7 @@ function Sidebar({
     : role === "recruiter" || role === "admin" ? navigation : [];
   return (
     <aside className={`sidebar ${compact ? "sidebar-compact" : ""}`}>
-      <NavLink aria-label="RecruitHub — accueil" className="brand" to="/">
+      <NavLink aria-label="RecruitHub — accueil" className="brand" to="/dashboard">
         <BrandMark />
         {!compact && (
           <span>
@@ -153,10 +153,12 @@ function MobileNavigation() {
   );
 }
 
-function ThemeSwitch() {
+export function ThemeSwitch() {
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     const saved = window.localStorage.getItem("recruithub-theme");
-    return saved === "light" ? "light" : "dark";
+    return saved === "light" || saved === "dark"
+      ? saved
+      : window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   });
 
   useEffect(() => {

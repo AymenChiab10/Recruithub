@@ -6,6 +6,8 @@ export const routes = {
   candidate: (id: number) => `${API_PREFIX}/candidates/${id}`,
   offers: `${API_PREFIX}/offers`,
   offer: (id: number) => `${API_PREFIX}/offers/${id}`,
+  publicOffers: `${API_PREFIX}/public/offers`,
+  publicOffer: (id: number) => `${API_PREFIX}/public/offers/${id}`,
   ranking: (offerId: number) => `${API_PREFIX}/offers/${offerId}/ranking`,
   applications: `${API_PREFIX}/candidatures`,
   application: (id: number) => `${API_PREFIX}/candidatures/${id}`,
