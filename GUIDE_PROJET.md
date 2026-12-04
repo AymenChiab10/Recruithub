@@ -10,9 +10,13 @@ orchestre deux vérifications distantes :
 1. le registre vérifie le diplôme par SOAP;
 2. le service Matching calcule un score et classe les candidatures par gRPC.
 
-Le client, par exemple Postman, communique avec la passerelle en HTTP/JSON. Les
-services se parlent ensuite sur le réseau interne Docker avec leurs propres
-protocoles.
+L'authentification est assurée par Keycloak (OIDC, Authorization Code + PKCE
+dans la SPA, JWT RS256/JWKS entre client, Gateway et services). Les entretiens
+sont gérés par Interview Service; les CV et autres documents sont stockés dans
+un bucket RustFS privé compatible S3. RabbitMQ transporte les événements de candidature et
+d'entretien vers Notification Service, qui les envoie au SMTP local Mailpit.
+Le client, par exemple le frontend ou Postman, communique avec la passerelle en
+HTTP/JSON.
 
 ## 2. Technologies et structure du dépôt
 
@@ -26,7 +30,7 @@ protocoles.
 - SOAP/WSDL/XSD pour la vérification des diplômes
 - gRPC/Protocol Buffers pour le calcul et le classement
 
-Le POM racine déclare les quatre modules :
+Le POM racine déclare les services suivants :
 
 | Dossier | Responsabilité principale |
 |---|---|
@@ -34,6 +38,10 @@ Le POM racine déclare les quatre modules :
 | `recruitment-service/` | API REST, données de recrutement et orchestration |
 | `matching-service/` | Serveur gRPC, calcul et stockage des scores |
 | `diploma-registry-service/` | Endpoint SOAP et registre des diplômes |
+| `interview-service/` | Workflow d'entretiens et événements de cycle de vie |
+| `document-service/` | Métadonnées autorisées et objets privés stockés dans RustFS |
+| `notification-service/` | Consommation RabbitMQ, idempotence et envoi SMTP |
+| `frontend/` | SPA React/TypeScript, PKCE et pages métier |
 | `contracts/` | Contrats OpenAPI et gRPC partagés |
 
 Les principales ressources de contrats sont `contracts/openapi.yaml`,
@@ -46,8 +54,16 @@ Les principales ressources de contrats sont `contracts/openapi.yaml`,
 |---|---|---:|---:|
 | API Gateway | HTTP, route `/api/v1/**` | 8085 | 8080 |
 | Recruitment Service | API REST et orchestration | 8084 | 8081 |
-| Matching Service | Actuator HTTP et gRPC | 8082 et 9090 | 8082 et 9090 |
-| Diploma Registry | SOAP et Actuator HTTP | 8083 | 8083 |
+| Matching Service | Actuator HTTP et gRPC interne | aucun par défaut; debug : 8082 et 9090 | 8082 et 9090 |
+| Diploma Registry | SOAP et Actuator HTTP | aucun par défaut; debug : 8083 | 8083 |
+| Interview Service | API REST | 8086 | 8086 |
+| Document Service | API REST | 8087 | 8087 |
+| Notification Service | SMTP/RabbitMQ consumer | 8088 | 8088 |
+| Frontend | SPA React | 3000 | 80 |
+| Keycloak | OIDC/JWKS | 8090 | 8080 |
+| RabbitMQ | AMQP et Management UI | 5672 et 15672 | identiques |
+| Mailpit | SMTP et UI | 1025 et 8025 | identiques |
+| RustFS | API S3 compatible et console | 9000 et 9001 | identiques |
 
 Les ports hôte 8085 et 8084 sont utilisés parce que les ports 8080 et 8081
 étaient déjà occupés sur la machine. Les services continuent d'écouter sur leurs
@@ -58,6 +74,10 @@ Chaque service possède sa propre base PostgreSQL :
 - `recruitment-db` stocke les candidats, les offres et les candidatures;
 - `matching-db` stocke les scores;
 - `diploma-db` stocke les diplômes enregistrés.
+- `interview-db` stocke les entretiens.
+- `document-db` stocke les métadonnées; les octets sont dans RustFS.
+- `notification-db` stocke les identifiants des événements déjà traités par
+  Notification Service.
 
 Les bases ne sont pas partagées entre les services. Un service obtient les
 informations d'un autre par son API, jamais en lisant directement sa base.
@@ -71,20 +91,39 @@ Client/Postman
     | HTTP + JSON
     v
 API Gateway (:8085 sur l'hôte, :8080 dans Docker)
-    | HTTP + JSON
-    v
-Recruitment Service (:8081 dans Docker)
-    | SOAP + XML                 | gRPC + Protocol Buffers
-    v                            v
-Diploma Registry (:8083)     Matching Service (:9090)
+    | JWT validé par JWKS
+    +-- Recruitment Service (:8081) -- SOAP + JWT --> Diploma Registry (:8083)
+    |                              +-- gRPC + JWT --> Matching Service (:9090)
+    +-- Interview Service (:8086) -- RabbitMQ --> Notification Service -- SMTP --> Mailpit
+    +-- Document Service (:8087) -- vérifie l'accès Recruitment --> RustFS privé (S3)
 ```
 
-### 4.1 Entrée REST et passerelle
+### 4.1 Entrée REST, identité et autorisations
 
-La passerelle route toutes les requêtes `/api/v1/**` vers Recruitment Service.
-Dans Docker, la destination est `http://recruitment-service:8081`. La
+La passerelle route `/api/v1/**` vers Recruitment Service; les routes
+`/api/v1/interviews/**` et `/api/v1/documents/**` vont respectivement vers
+Interview Service et Document Service. Dans Docker, les destinations sont
+`http://recruitment-service:8081`, `http://interview-service:8086` et
+`http://document-service:8087`. La
 configuration CORS permet par défaut l'origine de développement
 `http://localhost:3000`.
+
+Keycloak importe un realm de développement. `recruithub-spa` est un client
+public OIDC qui exige PKCE S256; aucun secret client ni jeton durable n'est
+stocké dans la SPA. La Gateway valide la signature RS256 via JWKS et l'issuer;
+chaque service HTTP métier refait cette validation. Les contrôles de rôle
+utilisent les rôles `candidate`, `recruiter` et `admin` provenant du token
+signé; les clients ne peuvent pas les définir avec des headers. Recruitment
+associe un candidat au compte à partir de `email` seulement lorsque le claim
+`email_verified` vaut vrai. Un candidat ne voit que son profil et ses
+candidatures; un recruteur gère les offres et toutes les candidatures; l'admin
+gère les accès dans la console Keycloak. Matching gRPC et SOAP acceptent
+uniquement un jeton client-credentials de l'identité interne de service.
+
+L'interface adapte son tableau de bord et sa navigation au rôle du token :
+le candidat suit son profil et ses candidatures, tandis que recruteur et admin
+disposent des vues de gestion et des statistiques globales. Les liens masqués
+dans la SPA ne remplacent pas les contrôles d'accès effectués par les services.
 
 La passerelle n'implémente pas les règles métier. Son filtre d'observabilité
 journalise la méthode, le chemin, le statut et la durée. Si le service amont
@@ -108,18 +147,30 @@ Le parcours correspondant dans le code commence dans
 `RecruitmentService.createApplication`, puis dans
 `ApplicationProcessingService.process`.
 
+Les événements de candidature sont insérés dans `outbox_event` dans la même
+transaction que le changement métier. Interview applique la même règle à ses
+événements d'entretien. Les publishers lisent les événements par ordre de
+création, attendent une confirmation RabbitMQ, puis renseignent `publishedAt`;
+la livraison est au moins une fois et `eventId` sert d'identifiant UUID.
+Les événements publiés de plus de 30 jours sont nettoyés. Le projet n'utilise
+pas Flyway/Liquibase : Hibernate crée/actualise ces tables via `ddl-auto: update`.
+
 ### 4.3 Vérification de diplôme par SOAP
 
 Recruitment construit une demande contenant le nom complet du candidat, le
 titre du diplôme, l'établissement et l'année. `SoapDiplomaClient` utilise
 `WebServiceTemplate` pour sérialiser la demande en SOAP/XML et l'envoyer à
-`http://diploma-registry-service:8083/ws`.
+`http://diploma-registry-service:8083/ws`. Le port 8083 n’est pas publié sur
+l’hôte par défaut; les healthchecks Compose utilisent l’adresse interne du
+conteneur. Le WSDL/XSD et le endpoint `/ws` exigent tous un JWT de service.
 
 Le registre reçoit `VerifyDiplomaRequest` sur son endpoint SOAP. Il cherche une
 correspondance dans `diploma-db` et renvoie `valid=true` avec le statut
-`VERIFIED`, ou une faute SOAP si le diplôme n'existe pas. Le WSDL est exposé sur
-`http://localhost:8083/ws/diploma.wsdl` et référence le schéma publié sur
-`http://localhost:8083/ws/diplomaXsd.xsd`.
+`VERIFIED`, ou une faute SOAP si le diplôme n'existe pas. Le WSDL est disponible à l’intérieur du réseau Compose sur
+`http://diploma-registry-service:8083/ws/diploma.wsdl` et référence le schéma
+`/ws/diplomaXsd.xsd`. Pour SoapUI, activer la surcharge
+`docker-compose.debug.yml` (section 9) et fournir un jeton de service valide;
+les liens hôte `localhost:8083` ne fonctionnent pas avec Compose par défaut.
 
 Lorsque la base du registre est vide, une donnée de démonstration est ajoutée :
 
@@ -184,6 +235,14 @@ paramètres par défaut lus dans le code et `application.yml` sont :
 retry et par le circuit breaker : elles ne sont pas traitées comme une panne du
 registre.
 
+Interview et Document utilisent également un client Resilience4j pour Recruitment :
+timeout connexion 300 ms, lecture 800 ms, au plus deux tentatives et circuit
+breaker (fenêtre 10, minimum 5, seuil 50 %, ouvert 10 s). Les erreurs 4xx
+(notamment 404) ne sont ni réessayées ni comptées comme panne; timeout, erreur
+réseau et 5xx donnent un 503 explicite. Leurs requêtes MVC s'exécutent sur des
+threads virtuels Java 21 pour éviter d'immobiliser des threads de plateforme
+pendant ces appels synchrones bornés.
+
 Si les renseignements du diplôme sont incomplets, `ApplicationProcessingService`
 ne fait pas l'appel SOAP : il marque la vérification terminée et
 `diplomaVerified=false`, puis tente quand même le score Matching. Si le score
@@ -200,30 +259,40 @@ incomplète. Le score Matching est tout de même tenté. Le statut reste
 a déjà réussi. Si Matching est indisponible après une vérification de diplôme
 terminée, le statut est `SCORING_PENDING`.
 
-`ApplicationRetryScheduler` s'exécute toutes les 30 secondes et ne sélectionne
-que `DIPLOMA_PENDING_VERIFICATION` et `SCORING_PENDING`. Un diplôme en attente
-est revérifié; un score déjà confirmé n'est pas recalculé. Une candidature
-`SCORED` n'est pas retraitée.
+`ApplicationRetryScheduler` s'exécute toutes les 30 secondes et reprend
+`DIPLOMA_PENDING_VERIFICATION`, `SCORING_PENDING`, ainsi que les candidatures
+`RECEIVED` plus anciennes que `RETRY_RECEIVED_AFTER_SECONDS` (300 secondes par
+défaut). Une candidature `RECEIVED` récente n'est pas reprise; un verrou
+pessimiste empêche deux traitements concurrents de refaire les appels distants.
+Un diplôme en attente est revérifié; un score déjà confirmé n'est pas recalculé.
+Une candidature `SCORED` n'est pas retraitée.
 
 ## 5. Données métier
 
 ### Statuts de `JobApplication`
 
 Le tableau reprend les valeurs de l'enum réelle et les transitions effectuées
-par `ApplicationProcessingService.resolveStatus`. Les valeurs indiquées comme
-non produites existent dans l'enum, mais aucune logique actuelle ne les assigne.
+par `ApplicationProcessingService.resolveStatus`. `ACCEPTED` et `REJECTED` sont
+conservés comme statuts réservés au futur workflow de décision.
 
 | Valeur | Signification et étape qui la produit | Transitions possibles dans le code actuel |
 |---|---|---|
 | `RECEIVED` | État initial attribué lors de la création dans `RecruitmentService`. | Traitement immédiat vers `DIPLOMA_PENDING_VERIFICATION`, `SCORING_PENDING`, `DIPLOMA_NOT_FOUND` ou `SCORED`. |
-| `DIPLOMA_VERIFIED` | Valeur de l'enum, non assignée par le traitement actuel. | Aucune transition automatique. |
 | `DIPLOMA_NOT_FOUND` | Vérification terminée mais diplôme absent, non renseigné ou rejeté par une faute SOAP; le score est terminé. | Aucune reprise automatique; le scheduler ne la sélectionne pas. |
 | `DIPLOMA_PENDING_VERIFICATION` | Le registre n'a pas répondu correctement; la vérification n'est pas terminée. | Peut rester ainsi; après reprise, devient `SCORING_PENDING`, `DIPLOMA_NOT_FOUND` ou `SCORED`. |
 | `SCORING_PENDING` | La vérification du diplôme est terminée mais Matching n'a pas confirmé le score. | Peut rester ainsi; après reprise, devient `SCORED` ou `DIPLOMA_NOT_FOUND`. |
 | `SCORED` | Diplôme vérifié et score confirmé. | Pas de reprise automatique; les transitions métier vers acceptation ou rejet ne sont pas implémentées. |
-| `ACCEPTED` | Valeur de l'enum, sans producteur ni endpoint de décision dans le code actuel. | Aucune transition automatique. |
-| `REJECTED` | Valeur de l'enum, sans producteur ni endpoint de décision dans le code actuel. | Aucune transition automatique. |
-| `PENDING` | Valeur de l'enum sans producteur actuel; elle n'est pas sélectionnée par le scheduler. | Aucune transition automatique. |
+| `ACCEPTED` | Statut réservé au futur workflow de décision. | Aucune transition actuelle. |
+| `REJECTED` | Statut réservé au futur workflow de décision. | Aucune transition actuelle. |
+
+`DIPLOMA_VERIFIED` et `PENDING` n'ont aucun producteur ni consommateur et ont
+été retirés de l'enum et du contrat. `JobApplication.status` est stocké comme
+texte via `EnumType.STRING`; le projet n'utilise ni Flyway ni Liquibase et
+Hibernate applique `ddl-auto: update`. Avant une mise à jour contenant des
+données historiques avec ces deux valeurs, normaliser les lignes avec une
+migration SQL adaptée à leurs indicateurs `diplomaVerificationCompleted`,
+`diplomaVerified` et `scoringCompleted`; ne pas remplacer aveuglément `PENDING`
+par un statut final.
 
 ### Recruitment Service
 
@@ -273,7 +342,16 @@ Les routes publiques sont accessibles par la passerelle à l'adresse
 | `GET` | `/api/v1/offers/{offerId}/ranking` | Obtenir le classement d'une offre |
 
 `contracts/openapi.yaml` décrit l'API REST. Le Swagger UI de Recruitment est
-accessible directement sur `http://localhost:8084/swagger-ui/index.html`.
+accessible directement sur `http://localhost:8084/swagger-ui/index.html` et
+est volontairement public en développement; seules les opérations métier
+exigent un jeton. L'endpoint `/actuator/health` est public et ne révèle que
+l'état agrégé; les autres endpoints Actuator ne sont pas exposés publiquement.
+La même exigence JWT s'applique aux routes métier d'Interview et Document,
+y compris lorsqu'elles sont appelées directement sur leurs ports hôte 8086 et
+8087. Notification ne publie pas d'API métier HTTP : il consomme RabbitMQ;
+seuls `health` et `info` y sont exposés, sans données personnelles ou secrets.
+Les healthchecks publics sont limités à l'état agrégé nécessaire à Compose; le
+WSDL, le XSD et `/ws` du registre SOAP restent protégés par un jeton de service.
 
 Les erreurs courantes sont :
 
@@ -299,6 +377,7 @@ ces valeurs :
 | `DIPLOMA_SERVICE_URL` | Recruitment | `http://diploma-registry-service:8083/ws` |
 | `MATCHING_HOST` | Recruitment | `matching-service` |
 | `MATCHING_GRPC_PORT` | Recruitment | `9090` |
+| `RETRY_RECEIVED_AFTER_SECONDS` | Recruitment | `300` |
 | `GRPC_PORT` | Matching | `9090` |
 
 En local hors Docker, les services utilisent H2 par défaut. Dans les conteneurs,
@@ -311,9 +390,13 @@ de production.
 - Le registre compare le nom complet (`firstName + " " + lastName`) par égalité
   exacte, sans recherche partielle ou approximative. La comparaison ignore la
   casse et les valeurs SOAP sont nettoyées avec `trim()`.
-- L'API ne met actuellement en place ni authentification ni rôles/autorisation.
-- Les identifiants configurés dans `docker-compose.yml` sont réservés au
-  développement et ne doivent pas être utilisés en production.
+- La configuration Keycloak, RabbitMQ, SMTP et RustFS de Compose est une
+  configuration de développement uniquement; elle ne remplace pas un gestionnaire
+  de secrets, TLS, sauvegardes ou une configuration haute disponibilité.
+- La file d'audit RabbitMQ est bornée à 1000 messages et ne constitue pas un
+  stockage d'événements permanent.
+- Le contrôle de format PDF vérifie le MIME et la signature; DOCX vérifie la
+  structure minimale d'un package OOXML. Le dépôt ne fournit pas d'antivirus.
 
 ## 9. Démarrer et arrêter le projet
 
@@ -322,6 +405,30 @@ Depuis la racine du dépôt, avec Docker Desktop démarré :
 ```powershell
 docker compose up --build
 ```
+
+Matching et le registre SOAP ne publient pas les ports 8082/8083 par défaut
+(le port gRPC 9090 est également interne). Pour le débogage avec SoapUI ou
+grpcurl, utiliser :
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up
+```
+
+Cette surcharge publie 8082, 8083 et 9090 sur l'hôte; le WSDL SOAP est
+authentifié et les appels métier restent protégés même en accès direct. Les
+healthchecks Compose utilisent les ports internes et restent actifs dans les
+deux modes.
+
+Les conteneurs Matching et Diploma Registry déjà créés avec une ancienne
+configuration peuvent conserver leurs anciennes publications de ports. Pour
+appliquer le mapping courant, les recréer sans supprimer les volumes :
+
+```powershell
+docker compose up -d --force-recreate matching-service diploma-registry-service
+```
+
+Si Docker ne peut pas arrêter un ancien conteneur bloqué, redémarrer Docker
+Desktop puis relancer cette commande. Ne pas supprimer les volumes de données.
 
 Pour exécuter Compose en arrière-plan :
 
@@ -342,6 +449,9 @@ docker compose logs -f recruitment-service
 docker compose logs -f matching-service
 docker compose logs -f diploma-registry-service
 docker compose logs -f api-gateway
+docker compose logs -f interview-service
+docker compose logs -f document-service
+docker compose logs -f notification-service
 ```
 
 Arrêter les conteneurs sans supprimer les données persistées :
@@ -356,9 +466,20 @@ ces volumes et les données de développement correspondantes.
 ## 10. Démo de panne
 
 Exécuter ces commandes PowerShell depuis la racine du dépôt, avec Docker Compose
-démarré. Les adresses utilisées passent par la passerelle sur le port 8085.
+démarré. La SPA est sur `http://localhost:3000`; la Gateway est sur le port 8085 et
+Keycloak sur `http://localhost:8090`.
 
 ### Matching indisponible
+
+Pour les appels PowerShell, utilisez un jeton obtenu par Authorization Code +
+PKCE via Postman ou le frontend. Ne mettez jamais un access token dans un script
+commité :
+
+```powershell
+$token = '<access token OAuth2 du compte recruiter>'
+$authHeaders = @{ Authorization = "Bearer $token" }
+$PSDefaultParameterValues['Invoke-RestMethod:Headers'] = $authHeaders
+```
 
 Créer le candidat et l'offre avant d'arrêter Matching :
 
@@ -397,6 +518,74 @@ docker compose start matching-service
 Start-Sleep -Seconds 45
 $updated = Invoke-RestMethod -Uri "$baseUrl/api/v1/candidatures/$($application.id)"
 $updated.status
+```
+
+### OAuth2 Postman (Authorization Code + PKCE)
+
+Dans Postman, configurer OAuth 2.0 avec Grant Type `Authorization Code
+(With PKCE)`, callback `https://oauth.pstmn.io/v1/callback`, Auth URL
+`http://localhost:8090/realms/recruithub/protocol/openid-connect/auth`, Access
+Token URL `http://localhost:8090/realms/recruithub/protocol/openid-connect/token`,
+Client ID `recruithub-spa`, code challenge method `S256`, et scopes `openid
+profile email`. Le client est public : laisser le secret client vide. Ajouter le
+token obtenu comme Bearer Token aux appels API. Les rôles effectifs sont vérifiés
+par les services, pas par l'interface ni par des headers personnalisés.
+
+Comptes locaux documentés dans `README.md` : `candidate`,
+`recruiter`, `platform-admin`; leurs mots de passe `*DevOnly*` sont réservés à
+la démonstration. La console Keycloak est sur `http://localhost:8090`.
+
+### Entretiens, événements et documents
+
+`POST /api/v1/interviews` exige le rôle recruteur/admin et un `applicationId`
+existant. Les emails sont résolus depuis le profil de candidature côté serveur;
+le payload ne peut pas usurper un participant. Les instants ISO-8601 sont
+convertis en UTC. Les transitions permises sont :
+
+```text
+CREATED -> CONFIRMED -> COMPLETED
+   |             |
+   +-> CANCELLED <-+
+```
+
+Le candidat participant peut confirmer ou annuler; seul le recruteur/admin peut
+terminer. Chaque création/changement publie un événement pour le candidat et le
+recruteur. Le contrat JSON commun est
+`contracts/events/domain-event.schema.json`, l'échange est `recruithub.events`,
+la file consommée est `recruithub.notifications` et la file consultable (rétention
+maximale 1000) est `recruithub.events.audit`. RabbitMQ Management est à
+`http://localhost:15672`; les courriels expédiés via SMTP `mailpit:1025` sont
+visibles dans Mailpit à `http://localhost:8025`. La table `processed_event`
+rend la consommation idempotente. Après trois tentatives avec backoff, les
+messages non traités sont routés vers `recruithub.notifications.dlq` via
+l'échange `recruithub.notifications.dlx`; les événements invalides sont envoyés
+directement en DLQ.
+
+Pour consulter la DLQ, ouvrir RabbitMQ Management > **Queues and Streams** >
+`recruithub.notifications.dlq`, choisir **Get messages**, puis lire le payload.
+Pour rejouer un message, le republier vers l'échange `recruithub.events` avec
+comme routing key le type de l'événement (par exemple `application.created` ou
+`interview.created`) et le payload JSON d'origine. Acquitter/supprimer le
+message DLQ après vérification afin d'éviter une nouvelle tentative manuelle.
+
+Pour CV/documents, utiliser `POST /api/v1/documents?applicationId={id}` en
+multipart avec le champ `file`. PDF et DOCX valides seulement, 10 MiB max.
+Les objets sont créés dans le bucket privé RustFS; les métadonnées restent dans
+`document-db`. Les endpoints metadata/liste et
+`GET /api/v1/documents/{id}/download-url` revérifient l'accès à la candidature
+auprès de Recruitment avec le JWT courant. Le lien signé S3 expire en 120 s
+(paramètre configurable et plafonné à 10 min); les objets ne sont jamais
+anonymement publiés.
+
+### Vérifications
+
+```powershell
+mvn clean test
+Set-Location frontend
+npm run build
+npm run lint
+Set-Location ..
+docker compose config
 ```
 
 Réponse attendue : `SCORED`.
@@ -452,8 +641,12 @@ Endpoints de santé :
 |---|---|
 | API Gateway | `http://localhost:8085/actuator/health` |
 | Recruitment | `http://localhost:8084/actuator/health` |
-| Matching | `http://localhost:8082/actuator/health` |
-| Diploma Registry | `http://localhost:8083/actuator/health` |
+| Matching | Healthcheck interne Compose : `http://matching-service:8082/actuator/health` |
+| Diploma Registry | Healthcheck interne Compose : `http://diploma-registry-service:8083/actuator/health` |
+
+Matching et Diploma Registry ne publient aucun port hôte par défaut. Pour
+interroger ces healthchecks depuis l'hôte, activer
+`docker-compose.debug.yml`; `/actuator/health` reste un endpoint public limité.
 
 Pour tester le parcours métier dans Postman :
 
@@ -509,9 +702,10 @@ Ce parcours teste de bout en bout la passerelle, l'API REST, SOAP et gRPC.
 `contracts/openapi.yaml` indique un serveur par défaut sur le port 8080 pour un
 lancement local direct; pour Docker Compose, utiliser le port hôte 8085.
 
-Postman peut aussi appeler directement le WSDL sur
-`http://localhost:8083/ws/diploma.wsdl`. Le serveur gRPC Matching est joignable
-directement sur `localhost:9090` avec le contrat `contracts/matching.proto`.
+Pour SoapUI ou grpcurl, démarrer l'overlay décrit en section 9. Les URLs hôte
+`http://localhost:8083/ws/diploma.wsdl` et `localhost:9090` ne sont disponibles
+qu'avec cet overlay; le WSDL/XSD et les opérations SOAP exigent un JWT de
+service. Par défaut, ces ports ne sont pas publiés.
 
 ## 12. Tests et compilation
 

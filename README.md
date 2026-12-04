@@ -1,6 +1,6 @@
 # RecruitHub
 
-Plateforme de recrutement en microservices : gestion REST des candidats, offres et candidatures, vérification des diplômes par SOAP et calcul/classement par gRPC.
+Plateforme de recrutement sécurisée : gestion REST, authentification Keycloak/OIDC, vérification des diplômes SOAP, Matching gRPC, entretiens, CV/documents privés, événements RabbitMQ et courriels inspectables dans Mailpit.
 
 ## Architecture
 
@@ -8,10 +8,15 @@ Plateforme de recrutement en microservices : gestion REST des candidats, offres 
 |---|---|---:|
 | `api-gateway` | HTTP, routage `/api/v1/**` | 8085 (hôte) / 8080 (conteneur) |
 | `recruitment-service` | REST, orchestration SOAP/gRPC | 8084 (hôte) / 8081 (conteneur) |
-| `matching-service` | HTTP actuator + gRPC | 8082 / 9090 |
-| `diploma-registry-service` | SOAP, WSDL sur `/ws/diploma.wsdl` | 8083 |
+| `matching-service` | HTTP actuator + gRPC | interne Docker : 8082 / 9090 |
+| `diploma-registry-service` | SOAP, WSDL sur `/ws/diploma.wsdl` | interne Docker : 8083 |
+| `interview-service` | REST, cycle de vie d’entretien | 8086 |
+| `document-service` | REST, métadonnées + stockage privé RustFS (S3) | 8087 |
+| `notification-service` | Consommateur RabbitMQ + SMTP | 8088 |
+| `frontend` | SPA React/Vite | 3000 |
+| Keycloak | OIDC, JWT RS256/JWKS | 8090 |
 
-Les contrats partagés sont dans [`contracts/`](contracts/); le WSDL et le schéma XSD du registre SOAP sont dans les ressources de `diploma-registry-service`. La passerelle transmet les requêtes vers le service de recrutement. Celui-ci enregistre la candidature avant les appels distants et conserve un statut en attente lorsque le registre ou le service de matching est indisponible. Un traitement planifié reprend les candidatures en attente.
+Les contrats partagés sont dans [`contracts/`](contracts/); le WSDL et le schéma XSD du registre SOAP sont dans les ressources de `diploma-registry-service`. La passerelle et les services valident les JWT. Les candidatures, entretiens et événements de cycle de vie déclenchent des notifications asynchrones. Le traitement planifié existant reprend les candidatures en attente.
 
 Pour une explication détaillée des services, de leurs échanges, des API, des bases de données et des commandes, consultez le [guide complet du projet](GUIDE_PROJET.md).
 
@@ -37,7 +42,44 @@ Le service de recrutement utilise H2 par défaut pour le développement local. L
 docker compose up --build
 ```
 
-La pile contient les quatre services applicatifs et trois bases PostgreSQL. L’API passe par la passerelle sur `http://localhost:8085`; son endpoint de santé est `http://localhost:8085/actuator/health`. L’interface Swagger de Recruitment est disponible sur `http://localhost:8084/swagger-ui/index.html`.
+La pile inclut les services applicatifs, six bases PostgreSQL, Keycloak, RabbitMQ, Mailpit et RustFS. L’interface web est sur `http://localhost:3000`; l’API passe par la passerelle sur `http://localhost:8085`. La santé de la gateway est publique sur `http://localhost:8085/actuator/health`.
+
+Matching (8082/9090) et le registre SOAP (8083) ne publient aucun port hôte
+par défaut. Pour les outils de débogage locaux (SoapUI, grpcurl), utiliser le
+fichier de surcharge :
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up
+```
+
+Cette surcharge expose les ports de débogage sur l’hôte; les endpoints SOAP
+et WSDL exigent toujours un jeton de service valide.
+
+Comptes Keycloak importés pour le développement local seulement :
+
+| Rôle | Identifiant | Mot de passe de démonstration |
+|---|---|---|
+| Candidat | `candidate` | `CandidateDevOnly!23` |
+| Recruteur | `recruiter` | `RecruiterDevOnly!23` |
+| Administrateur | `platform-admin` | `AdminDevOnly!23` |
+
+L’administrateur gère les utilisateurs et leurs rôles dans la console Keycloak (`http://localhost:8090`, compte console `admin` / `AdminConsoleDevOnly!23`). Ces identifiants sont des valeurs locales de démonstration, à remplacer par des secrets gérés hors dépôt avant tout environnement partagé ou de production.
+
+Outils locaux :
+
+- RabbitMQ Management : `http://localhost:15672` (`recruithub` / `recruithub-dev`); la queue bornée `recruithub.events.audit` garde les derniers événements consultables.
+- Mailpit : `http://localhost:8025` (SMTP interne `mailpit:1025`).
+- RustFS Console : `http://localhost:9001` (`recruithub-rustfs` / `recruithub-rustfs-dev`); le bucket `recruithub-private` n’a pas de policy publique.
+- Swagger Recruitment : `http://localhost:8084/swagger-ui/index.html`.
+
+Swagger Recruitment et les endpoints `/actuator/health` restent publics pour
+la documentation et les healthchecks. Les autres endpoints Actuator ne sont
+pas exposés sans authentification. Les URL `localhost:8082` et `localhost:8083`
+ne sont donc pas disponibles avec la configuration Compose par défaut.
+Notification Service conserve les événements traités dans `processed_event`;
+après trois tentatives, les messages en échec arrivent dans
+`recruithub.notifications.dlq` (consultation et rejeu décrits dans
+`GUIDE_PROJET.md`).
 
 Le registre simulé contient un diplôme de démonstration :
 
@@ -54,7 +96,17 @@ Le registre simulé contient un diplôme de démonstration :
 
 ## Lancer un module localement
 
-Lancer d’abord les services dont il dépend, puis :
+L’interface SPA peut aussi être lancée hors Compose :
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Le navigateur utilise `http://localhost:8090` pour Keycloak et `http://localhost:8085` pour l’API.
+
+Lancer les modules Java localement nécessite Keycloak si des appels authentifiés vers SOAP/gRPC ou les services Interview/Document sont exercés :
 
 ```powershell
 mvn -pl api-gateway spring-boot:run
