@@ -19,6 +19,7 @@ import type {
   NewsUpsert,
   NewsCategory,
   NewsStatus,
+  OfferFacets,
 } from "./types";
 
 export const api = {
@@ -38,15 +39,21 @@ export const api = {
   deleteCandidate: (id: number) =>
     request<void>(routes.candidate(id), { method: "DELETE" }),
   offers: () => request<Offer[]>(routes.offers),
-  publicOffers: (params: { page: number; size: number; q?: string; sort: PublicOfferSort }) => {
+  publicOffers: (params: { page: number; size: number; q?: string; sort: PublicOfferSort; skills?: string[]; minExperience?: number; maxExperience?: number }) => {
     const query = new URLSearchParams({ page: String(params.page), size: String(params.size), sort: params.sort });
     if (params.q) query.set("q", params.q);
+    params.skills?.forEach((skill) => query.append("skills", skill));
+    if (params.minExperience !== undefined) query.set("minExperience", String(params.minExperience));
+    if (params.maxExperience !== undefined) query.set("maxExperience", String(params.maxExperience));
     return publicRequest<PublicOffersPage>(`${routes.publicOffers}?${query.toString()}`);
   },
+  publicOfferFacets: () => publicRequest<OfferFacets>(routes.publicOfferFacets),
   publicOffer: (id: number) => publicRequest<PublicOffer>(routes.publicOffer(id)),
-  publicNews: (params: { page: number; size: number; category?: NewsCategory }) => {
+  similarOffers: (id: number) => publicRequest<PublicOffer[]>(routes.similarOffers(id)),
+  publicNews: (params: { page: number; size: number; category?: NewsCategory; q?: string }) => {
     const query = new URLSearchParams({ page: String(params.page), size: String(params.size) });
     if (params.category) query.set("category", params.category);
+    if (params.q) query.set("q", params.q);
     return publicRequest<NewsPage>(`${routes.publicNews}?${query}`);
   },
   publicNewsPost: (id: number) => publicRequest<NewsPost>(routes.publicNewsPost(id)),

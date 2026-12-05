@@ -1,13 +1,17 @@
 const API_PREFIX = "/api/v1";
 
 export const routes = {
+  jobBoard: "/emploi",
+  jobBoardOffer: (id: number) => `/emploi/offres/${id}`,
   health: "/actuator/health",
   candidates: `${API_PREFIX}/candidates`,
   candidate: (id: number) => `${API_PREFIX}/candidates/${id}`,
   offers: `${API_PREFIX}/offers`,
   offer: (id: number) => `${API_PREFIX}/offers/${id}`,
   publicOffers: `${API_PREFIX}/public/offers`,
+  publicOfferFacets: `${API_PREFIX}/public/offers/facets`,
   publicOffer: (id: number) => `${API_PREFIX}/public/offers/${id}`,
+  similarOffers: (id: number) => `${API_PREFIX}/public/offers/${id}/similar`,
   publicNews: `${API_PREFIX}/public/news`,
   publicNewsPost: (id: number) => `${API_PREFIX}/public/news/${id}`,
   news: `${API_PREFIX}/news`,

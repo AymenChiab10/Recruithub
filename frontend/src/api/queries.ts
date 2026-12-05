@@ -3,6 +3,7 @@ import {
   type QueryClient,
   type UseQueryResult,
   useInfiniteQuery,
+  keepPreviousData,
 } from "@tanstack/react-query";
 import { api } from "./api";
 import type {
@@ -21,7 +22,9 @@ export const queryKeys = {
   offers: ["offers"] as const,
   publicOffers: (query: string, sort: PublicOfferSort) => ["public-offers", query, sort] as const,
   publicOffer: (id: number) => ["public-offer", id] as const,
-  publicNews: (category?: NewsCategory) => ["public-news", category ?? "all"] as const,
+  publicNews: (category?: NewsCategory, query?: string, page?: number) => ["public-news", category ?? "all", query ?? "", page ?? 0] as const,
+  publicOfferFacets: ["public-offer-facets"] as const,
+  similarOffers: (id: number) => ["similar-offers", id] as const,
   publicNewsPost: (id: number) => ["public-news-post", id] as const,
   news: ["news-management"] as const,
   offer: (id: number) => ["offer", id] as const,
@@ -35,10 +38,11 @@ const isRetryable = (application: Application) =>
   application.status === "DIPLOMA_PENDING_VERIFICATION" ||
   application.status === "SCORING_PENDING";
 
-export function useCandidates(): UseQueryResult<Candidate[], Error> {
+export function useCandidates(enabled = true): UseQueryResult<Candidate[], Error> {
   return useQuery({
     queryKey: queryKeys.candidates,
     queryFn: api.candidates,
+    enabled,
   });
 }
 
@@ -49,11 +53,11 @@ export function useOffers(): UseQueryResult<Offer[], Error> {
   });
 }
 
-export function usePublicOffers(query: string, sort: PublicOfferSort) {
+export function usePublicOffers(query: string, sort: PublicOfferSort, pageSize = 12) {
   return useInfiniteQuery({
     queryKey: queryKeys.publicOffers(query, sort),
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => api.publicOffers({ page: pageParam, size: 12, q: query || undefined, sort }),
+    queryFn: ({ pageParam }) => api.publicOffers({ page: pageParam, size: pageSize, q: query || undefined, sort }),
     getNextPageParam: (lastPage) => lastPage.hasNext ? lastPage.page + 1 : undefined,
   });
 }
@@ -66,12 +70,21 @@ export function usePublicOffer(id: number | undefined) {
   });
 }
 
-export function usePublicNews(category?: NewsCategory) {
+export function usePublicOfferFacets() {
+  return useQuery({ queryKey: queryKeys.publicOfferFacets, queryFn: api.publicOfferFacets, staleTime: 60_000 });
+}
+
+export function useSimilarOffers(id: number | undefined) {
+  return useQuery({ queryKey: id === undefined ? ["similar-offers", "none"] : queryKeys.similarOffers(id), queryFn: () => api.similarOffers(id ?? 0), enabled: id !== undefined });
+}
+
+export function usePublicNews(category?: NewsCategory, query = "", page = 0, pageSize = 9) {
   return useInfiniteQuery({
-    queryKey: queryKeys.publicNews(category),
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => api.publicNews({ page: pageParam, size: 9, category }),
-    getNextPageParam: (page) => page.hasNext ? page.page + 1 : undefined,
+    queryKey: [...queryKeys.publicNews(category, query, page), pageSize],
+    initialPageParam: page,
+    queryFn: ({ pageParam }) => api.publicNews({ page: pageParam, size: pageSize, category, q: query || undefined }),
+    getNextPageParam: (result) => result.hasNext ? result.page + 1 : undefined,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -87,10 +100,11 @@ export function useNewsManagement(enabled = true) {
   return useQuery({ queryKey: queryKeys.news, queryFn: () => api.news(), enabled });
 }
 
-export function useApplications(): UseQueryResult<Application[], Error> {
+export function useApplications(enabled = true): UseQueryResult<Application[], Error> {
   return useQuery({
     queryKey: queryKeys.applications,
     queryFn: api.applications,
+    enabled,
     refetchInterval: (query) =>
       query.state.data?.some(isRetryable) ? 5_000 : false,
     refetchIntervalInBackground: true,

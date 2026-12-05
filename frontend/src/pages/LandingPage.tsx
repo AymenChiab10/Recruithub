@@ -89,7 +89,7 @@ export function LandingPage() {
   const [sort, setSort] = useState<PublicOfferSort>("TITLE_ASC");
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const offersQuery = usePublicOffers(query, sort);
+  const offersQuery = usePublicOffers(query, sort, 6);
   const offers = useMemo(() => offersQuery.data?.pages.flatMap((page) => page.content) ?? [], [offersQuery.data]);
   const total = offersQuery.data?.pages[0]?.totalElements;
   const skills = useMemo(() => topRequiredSkills(offers), [offers]);
@@ -133,6 +133,7 @@ export function LandingPage() {
           <button aria-expanded={menuOpen} aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"} className="public-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} type="button">{menuOpen ? <X /> : <Menu />}</button>
           <nav aria-label="Navigation principale" className={`public-nav ${menuOpen ? "public-nav-open" : ""}`}>
             <a href="#offres" onClick={() => setMenuOpen(false)}>Offres</a>
+            <Link to="/emploi" onClick={() => setMenuOpen(false)}>Offres d’emploi</Link>
             <a href="#actualites" onClick={() => setMenuOpen(false)}>Actualités</a>
             <a href="#fonctionnement" onClick={() => setMenuOpen(false)}>Fonctionnement</a>
             <a href="#publics" onClick={() => setMenuOpen(false)}>Pour qui</a>
@@ -156,7 +157,7 @@ export function LandingPage() {
             <motion.h1 id="hero-title" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .06 }}>Le bon parcours.<br /><span>La bonne rencontre.</span></motion.h1>
             <motion.p className="landing-subtitle" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .12 }}>Explorez des opportunités, suivez chaque étape et avancez avec une vision claire du recrutement.</motion.p>
             <motion.div className="landing-hero-actions" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .18 }}>
-              <a className="button button-primary button-large" href="#offres">Voir les offres<ArrowDown size={16} /></a>
+              <Link className="button button-primary button-large" to="/emploi">Voir les offres<ArrowDown size={16} /></Link>
               {auth.authenticated ? <Link className="button button-glass button-large" to="/dashboard">Mon espace<ArrowRight size={16} /></Link> : <Button className="button-large" disabled={!auth.available} onClick={() => auth.login("/dashboard")} variant="glass">Se connecter<ArrowRight size={16} /></Button>}
             </motion.div>
             {!auth.available && <p className="auth-unavailable-note" role="status">La connexion est momentanément indisponible. Vous pouvez consulter les offres.</p>}
@@ -199,13 +200,13 @@ export function LandingPage() {
                 <motion.div className="public-offer-grid" layout>
                   <AnimatePresence mode="popLayout">{visibleOffers.map((offer) => <OfferCard authAvailable={auth.available} canApply={auth.role === "candidate"} key={offer.id} offer={offer} onApply={applyToOffer} recruiter={auth.role === "recruiter" || auth.role === "admin"} />)}</AnimatePresence>
                 </motion.div>
-                {offersQuery.hasNextPage && <div className="load-more-row"><button className="button button-glass" disabled={offersQuery.isFetchingNextPage} onClick={() => void offersQuery.fetchNextPage()} type="button">{offersQuery.isFetchingNextPage ? "Chargement…" : "Charger plus d’offres"}<ArrowDown size={15} /></button></div>}
+                <div className="load-more-row"><Link className="button button-glass" to="/emploi">Voir toutes les offres<ArrowRight size={15} /></Link></div>
               </>
             )}
           </div>
         </section>
 
-        <NewsSection />
+        <NewsSection preview />
 
         <section className="landing-section how-section" id="fonctionnement" aria-labelledby="how-title">
           <div className="section-wrap"><div className="section-heading-row"><div><p className="eyebrow">COMMENT ÇA MARCHE</p><h2 id="how-title">Un parcours simple à suivre.</h2><p>Chaque étape a son rôle. Vous savez où vous en êtes.</p></div><span className="decorative-number">04</span></div>

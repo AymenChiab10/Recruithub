@@ -75,6 +75,13 @@ export function ApplicationsPage() {
     }
   }, [form, offers.data, requestedOfferId]);
 
+  useEffect(() => {
+    const ownCandidate = candidates.data?.[0];
+    if (role === "candidate" && ownCandidate) {
+      form.setValue("candidateId", ownCandidate.id, { shouldValidate: true });
+    }
+  }, [candidates.data, form, role]);
+
   const filtered = useMemo(
     () =>
       (applications.data ?? [])

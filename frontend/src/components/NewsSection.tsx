@@ -21,18 +21,19 @@ export function NewsCard({ post, featured = false }: { post: NewsPost; featured?
   </article>;
 }
 
-export function NewsSection() {
+export function NewsSection({ preview = false }: { preview?: boolean }) {
   const [category, setCategory] = useState<NewsCategory | undefined>();
-  const query = usePublicNews(category);
-  const items = query.data?.pages.flatMap((page) => page.content) ?? [];
+  const query = usePublicNews(category, "", 0, preview ? 3 : 9);
+  const allItems = query.data?.pages.flatMap((page) => page.content) ?? [];
+  const items = preview ? allItems.slice(0, 3) : allItems;
   const featured = items[0];
   return <section aria-labelledby="news-title" className="landing-section news-section" id="actualites">
     <div className="section-wrap">
       <div className="section-heading-row"><div><p className="eyebrow">LE JOURNAL RECRUITHUB</p><h2 id="news-title">Des idées pour la suite.</h2><p>Conseils, nouvelles de la plateforme et rendez-vous à venir.</p></div><span className="decorative-number">NEWS</span></div>
-      <div aria-label="Filtrer les actualités" className="news-filters" role="group">{categories.map((item) => <button aria-pressed={(category ?? "ALL") === item} className={`filter-chip ${(category ?? "ALL") === item ? "selected" : ""}`} key={item} onClick={() => setCategory(item === "ALL" ? undefined : item)} type="button">{item === "ALL" ? "Tout voir" : newsCategoryLabels[item]}</button>)}</div>
+      {!preview && <div aria-label="Filtrer les actualités" className="news-filters" role="group">{categories.map((item) => <button aria-pressed={(category ?? "ALL") === item} className={`filter-chip ${(category ?? "ALL") === item ? "selected" : ""}`} key={item} onClick={() => setCategory(item === "ALL" ? undefined : item)} type="button">{item === "ALL" ? "Tout voir" : newsCategoryLabels[item]}</button>)}</div>}
       {query.isLoading ? <Skeleton rows={3} /> : query.isError ? <div className="public-error" role="alert"><strong>Les actualités ne sont pas disponibles.</strong><p>La consultation des offres reste accessible.</p><button className="button button-primary" onClick={() => void query.refetch()} type="button">Réessayer</button></div> : !items.length ? <EmptyState title="Aucune actualité pour le moment" description="Les prochains articles apparaîtront ici." /> : <>
         <div className="news-grid">{featured && <NewsCard featured post={featured} />}{items.slice(1).map((post) => <NewsCard key={post.id} post={post} />)}</div>
-        {query.hasNextPage && <div className="load-more-row"><button className="button button-glass" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} type="button">Charger plus d’actualités<ArrowDown size={15} /></button></div>}
+        {preview ? <div className="load-more-row"><Link className="button button-glass" to="/emploi?tab=actualites">Voir toutes les actualités<ArrowRight size={15} /></Link></div> : query.hasNextPage && <div className="load-more-row"><button className="button button-glass" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} type="button">Charger plus d’actualités<ArrowDown size={15} /></button></div>}
       </>}
     </div>
   </section>;

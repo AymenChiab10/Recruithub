@@ -71,7 +71,12 @@ export interface NewsUpsert {
   pinned: boolean;
 }
 
-export type PublicOfferSort = "TITLE_ASC" | "TITLE_DESC" | "EXPERIENCE_ASC" | "EXPERIENCE_DESC";
+export type PublicOfferSort = "TITLE_ASC" | "TITLE_DESC" | "EXPERIENCE_ASC" | "EXPERIENCE_DESC" | "recent" | "relevance" | "title";
+export type JobBoardExperience = "0-1" | "2-4" | "5+";
+export interface OfferFacets {
+  skills: Array<{ skill: string; count: number }>;
+  experience: Array<{ range: string; count: number }>;
+}
 
 export const applicationStatuses = [
   "RECEIVED",

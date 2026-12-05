@@ -24,6 +24,7 @@ import { Skeleton } from "./Feedback";
 import { useAuth } from "../auth/useAuth";
 
 const navigation = [
+  { to: "/emploi", label: "Offres d’emploi", icon: BriefcaseBusiness },
   { to: "/dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
   { to: "/candidates", label: "Candidats", icon: Users },
   { to: "/offers", label: "Offres", icon: BriefcaseBusiness },
@@ -36,6 +37,7 @@ const navigation = [
 ];
 
 const candidateNavigation = [
+  { to: "/emploi", label: "Offres d’emploi", icon: BriefcaseBusiness },
   { to: "/dashboard", label: "Mon espace", icon: LayoutDashboard },
   { to: "/candidates", label: "Mon profil", icon: Users },
   { to: "/offers", label: "Offres", icon: BriefcaseBusiness },
@@ -45,6 +47,7 @@ const candidateNavigation = [
 ];
 
 const routeTitles: Record<string, string> = {
+  "/emploi": "Offres d’emploi",
   "/dashboard": "Vue d’ensemble",
   "/candidates": "Candidats",
   "/offers": "Offres",

@@ -21,11 +21,15 @@ import { SidePanel } from "../components/SidePanel";
 import { useToast } from "../hooks/useToast";
 import { getFriendlyError } from "../lib/errors";
 import { useAuth } from "../auth/useAuth";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { safeReturnTo } from "../auth/returnTo";
 
 export function CandidatesPage() {
   const queryClient = useQueryClient();
   const candidates = useCandidates();
   const { role } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const isCandidate = role === "candidate";
   const canCreate = !isCandidate || (!candidates.isLoading && !candidates.data?.length);
   const { notify } = useToast();
@@ -41,6 +45,8 @@ export function CandidatesPage() {
       setPanelOpen(false);
       setEditing(undefined);
       await invalidateRecruitmentData(queryClient);
+      const returnTo = searchParams.get("returnTo");
+      if (!editing && isCandidate && returnTo) navigate(safeReturnTo(returnTo));
     },
     onError: (error) => notify("error", "Enregistrement impossible", getFriendlyError(error, "candidate")),
   });
