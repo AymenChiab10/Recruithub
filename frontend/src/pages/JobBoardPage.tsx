@@ -167,7 +167,7 @@ export function JobBoardPage() {
   }
   function resetFilters() {
     setSearchDraft("");
-    setSearchParams(serializeJobBoardState({ q: "", skills: [], exp: "", sort: "recent", page: 0, tab: state.tab, saved: false }));
+    setSearchParams(serializeJobBoardState({ q: "", skills: [], exp: "", sort: "recent", page: 0, tab: state.tab, saved: false, category: undefined }));
   }
   function applyFor(offer: PublicOffer) {
     const returnTo = `${routes.jobBoard}?${serializeJobBoardState({ ...state, selected: offer.id })}`;
