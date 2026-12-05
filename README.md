@@ -21,6 +21,8 @@ Plateforme de recrutement sécurisée : gestion REST, authentification Keycloak/
 
 La page publique `/` présente aussi les articles publiés. Leurs détails sont accessibles sur `/actualites/:id`; les recruteurs et administrateurs rédigent et publient dans `/news`. Les articles sont stockés en Markdown brut, sans images distantes ni HTML rendu.
 
+La page publique [`/emploi`](frontend/ETAT_FRONTEND.md) regroupe les offres et les actualités. Elle permet la recherche, les filtres par compétence et expérience, les favoris locaux et l'ouverture d'un détail partageable. L'API publique des offres accepte `q`, `skills`, `minExperience`, `maxExperience`, `sort`, `page` et `size`; les facettes sont disponibles sur `/api/v1/public/offers/facets` et les offres similaires sur `/api/v1/public/offers/{id}/similar`.
+
 Les contrats partagés sont dans [`contracts/`](contracts/); le WSDL et le schéma XSD du registre SOAP sont dans les ressources de `diploma-registry-service`. La passerelle et les services valident les JWT. Les candidatures, décisions, entretiens et événements de cycle de vie déclenchent des notifications asynchrones. Le traitement planifié reprend les candidatures en attente.
 
 Pour une explication détaillée des services, de leurs échanges, des API, des bases de données et des commandes, consultez le [guide complet du projet](GUIDE_PROJET.md).

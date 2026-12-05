@@ -73,6 +73,12 @@ Chaque service métier possède sa propre base PostgreSQL : `recruitment-db`,
 `document-objects`; RabbitMQ possède le volume `rabbitmq-data`. Les services ne
 partagent pas directement leurs bases.
 
+## Espace emploi public
+
+La route `/emploi` regroupe les offres publiques filtrables et les actualités publiées; la landing conserve les aperçus et liens d'accès. L'API Recruitment expose recherche paginée, facettes de compétences/expérience et offres similaires. La pagination des offres est côté serveur, et les filtres sont partageables dans l'URL. Les favoris et les cinq recherches récentes sont locaux à l'appareil.
+
+Le modèle d'offre actuel comprend `id`, `title`, `description`, `requiredSkills` et `requiredExperienceYears`. Il ne fournit ni entreprise, lieu, salaire, type de contrat ou date de publication. Le tri « Plus récentes » utilise l'identifiant décroissant comme approximation, et aucune date n'est présentée comme une date réelle.
+
 ## 4. Fonctions métier actuelles
 
 ### Candidats, offres et candidatures

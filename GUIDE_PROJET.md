@@ -30,6 +30,16 @@ Le contenu est conservé en Markdown brut. Le serveur rejette les balises HTML e
 
 Les articles sont éditoriaux et les exemples de démonstration sont présentés comme tels; ils ne constituent pas des actualités externes vérifiées. Aucun événement `NewsPublished` n'est émis dans cette version.
 
+## Espace emploi public
+
+La route publique `/emploi` rassemble la liste filtrable des offres et l'onglet actualités. La landing `/` conserve un aperçu de six offres et trois actualités et renvoie vers l'espace complet. Les chemins mobiles de détail d'offre sont `/emploi/offres/{id}`; les actualités gardent `/actualites/{id}`.
+
+`GET /api/v1/public/offers` accepte `q` (titre, description et compétences), une ou plusieurs valeurs `skills` (toutes doivent correspondre, sans tenir compte de la casse), `minExperience`, `maxExperience`, `sort` (`recent`, `relevance` avec `q`, `title`), `page` et `size` (1 à 50). La réponse est paginée côté serveur et mise en cache 60 secondes. `GET /api/v1/public/offers/facets` calcule en base les 30 compétences les plus fréquentes et les tranches d'expérience. `GET /api/v1/public/offers/{id}/similar` retourne jusqu'à quatre offres qui partagent des compétences, en excluant l'offre demandée. Les écritures sous `/api/v1/public/**` restent interdites. Les DTO publics ne divulguent pas l'identifiant ni l'adresse e-mail du recruteur.
+
+Le modèle `Offer` lu dans ce dépôt ne contient que `id`, `title`, `description`, `requiredSkills` et `requiredExperienceYears`. Il n'existe pas de date de publication pour une offre : le tri `recent` utilise l'identifiant décroissant comme approximation déterministe, sans afficher de date inventée. Les actualités conservent leurs filtres `category`, `q`, leur pagination plafonnée à 20 et leurs dates éditoriales existantes.
+
+Sur la page emploi, les favoris et les cinq recherches récentes sont stockés dans le `localStorage` de l'appareil. Les filtres et l'offre sélectionnée sont dans l'URL pour permettre le partage et l'historique navigateur. Le détail mobile s'ouvre sur une route dédiée. Les champs lieu, entreprise, salaire, type de contrat et date de publication d'une offre sont des propositions d'évolution du modèle; ils ne sont pas ajoutés par cette fonctionnalité.
+
 ## 3. Technologies et structure du dépôt
 
 - Java 21

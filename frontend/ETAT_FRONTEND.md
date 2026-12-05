@@ -54,6 +54,12 @@ Keycloak, puis suit le retour après connexion. La suite utilise les variables
 `E2E_*` documentées dans `.env.example`; les identifiants sont des démonstrations
 locales uniquement.
 
+## Espace emploi public
+
+`/emploi` est une page publique avec onglets offres/actualités. Les offres sont paginées côté serveur et filtrables par recherche, compétences, expérience et tri. L'offre sélectionnée est partageable; sur mobile, son détail s'ouvre sur `/emploi/offres/:id`, avec restauration de la position de liste au retour. Les boutons de candidature tiennent compte de l'authentification, du profil candidat et des candidatures connues. Les favoris et les cinq dernières recherches résident dans `localStorage` sur cet appareil uniquement; les favoris ne sont pas synchronisés au serveur.
+
+Les seules propriétés d'offre affichées sont le titre, la description, les compétences requises et l'expérience requise, ainsi qu'un identifiant technique RecruitHub. Les offres n'ont pas de date de publication dans le modèle, donc le front n'affiche pas de date relative. Le tri « Plus récentes » utilise les identifiants décroissants.
+
 ## 3. Pages et capacités
 
 | Route | Fonctionnalités |
