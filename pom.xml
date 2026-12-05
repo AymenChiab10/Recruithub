@@ -34,13 +34,22 @@
     </properties>
 
     <build>
-        <extensions>
-            <extension>
+        <plugins>
+            <!-- m2e does not resolve build extensions consistently; detect before protoc goals. -->
+            <plugin>
                 <groupId>kr.motd.maven</groupId>
                 <artifactId>os-maven-plugin</artifactId>
                 <version>1.7.1</version>
-            </extension>
-        </extensions>
+                <executions>
+                    <execution>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>detect</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 
     <dependencyManagement>
