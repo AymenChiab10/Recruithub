@@ -346,7 +346,7 @@ paths:
       tags: [Public]
       security: []
       summary: Search public job offers
-      description: Read-only endpoint for the public landing page. Results contain no recruiter or candidate data.
+      description: Read-only job board search. Results contain only public offer fields. Since offers have no publication timestamp, recent sorts by descending database identifier.
       parameters:
         - name: page
           in: query
@@ -356,14 +356,30 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
         - name: q
           in: query
-          description: Optional search over offer title and required skills.
+          description: Optional case-insensitive search over title, description and skills.
           schema: { type: string, maxLength: 100 }
+        - name: skills
+          in: query
+          description: Repeat the parameter to require all listed skills, case-insensitively.
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 10
+            items: { type: string, minLength: 1, maxLength: 50 }
+          example: [Java, Spring]
+        - name: minExperience
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 80 }
+        - name: maxExperience
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 80 }
         - name: sort
           in: query
           schema:
             type: string
-            enum: [TITLE_ASC, TITLE_DESC, EXPERIENCE_ASC, EXPERIENCE_DESC]
-            default: TITLE_ASC
+            enum: [recent, relevance, title]
+            default: recent
       responses:
         '200':
           description: Public offers page
@@ -388,6 +404,24 @@ paths:
                 hasNext: false
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/v1/public/offers/facets:
+    get:
+      tags: [Public]
+      security: []
+      summary: Read job board filter facets
+      description: Skill popularity and experience ranges aggregated in the database.
+      responses:
+        '200':
+          description: Up to 30 popular skills and counted experience ranges
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "public, max-age=60" }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicOfferFacets' }
+              example:
+                skills: [{ skill: java, count: 12 }]
+                experience: [{ range: "0-1", count: 3 }, { range: "2-4", count: 7 }, { range: "5+", count: 2 }, { range: unknown, count: 1 }]
   /api/v1/public/news:
     get:
       tags: [Public, Actualités]
@@ -597,6 +631,24 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/public/offers/{id}/similar:
+    get:
+      tags: [Public]
+      security: []
+      summary: List up to four offers sharing required skills
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Similar offers in descending skill overlap; the current offer is excluded
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 4
+                items: { $ref: '#/components/schemas/PublicOffer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/offers/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -896,6 +948,27 @@ components:
         totalElements: { type: integer, format: int64 }
         totalPages: { type: integer }
         hasNext: { type: boolean }
+    PublicOfferFacets:
+      type: object
+      required: [skills, experience]
+      properties:
+        skills:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            required: [skill, count]
+            properties:
+              skill: { type: string }
+              count: { type: integer, format: int64 }
+        experience:
+          type: array
+          items:
+            type: object
+            required: [range, count]
+            properties:
+              range: { type: string, enum: ["0-1", "2-4", "5+", unknown] }
+              count: { type: integer, format: int64 }
     InterviewRequest:
       type: object
       required: [applicationId, startsAt, endsAt]

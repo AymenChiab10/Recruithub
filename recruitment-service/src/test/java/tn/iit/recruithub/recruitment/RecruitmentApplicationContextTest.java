@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -32,7 +33,10 @@ import static org.mockito.Mockito.when;
         properties = {
                 "recruithub.matching.grpc-port=1",
                 "recruithub.recruitment.remote.retry-attempts=1",
-                "recruithub.recruitment.retry-delay-ms=60000"
+                "recruithub.recruitment.retry-delay-ms=60000",
+                "recruithub.service-auth.token-uri=http://localhost/token",
+                "recruithub.service-auth.client-id=test-client",
+                "recruithub.service-auth.client-secret=test-secret"
         })
 class RecruitmentApplicationContextTest {
     @LocalServerPort
@@ -160,8 +164,71 @@ class RecruitmentApplicationContextTest {
         assertEquals(HttpStatus.BAD_REQUEST, invalidSize.getStatusCode());
         var invalidSort = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?sort=internal", String.class);
         assertEquals(HttpStatus.BAD_REQUEST, invalidSort.getStatusCode());
+        var writeDenied = restTemplate.postForEntity(baseUrl + "/api/v1/public/offers",
+                Map.of("title", "Should not write"), String.class);
+        assertEquals(HttpStatus.UNAUTHORIZED, writeDenied.getStatusCode());
         var missing = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/999999", String.class);
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
+    }
+
+    @Test
+    void jobBoardCombinesFiltersSortsPagesAndReturnsDatabaseFacetsAndSimilarOffers() {
+        String baseUrl = "http://localhost:" + port;
+        var baselineFacets = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/facets", Map.class).getBody();
+        Map<?, ?> baselineExp = ((List<Map<?, ?>>) baselineFacets.get("experience")).stream()
+                .filter(item -> "2-4".equals(item.get("range"))).findFirst().orElseThrow();
+        long baselineTwoToFour = ((Number) baselineExp.get("count")).longValue();
+        Offer composite = offer("Board exact composite", "needle in description", List.of("BoardJava", "BoardSpring"), 3);
+        Offer recent = offer("Board recent exact composite", "needle in description", List.of("BoardJava", "BoardSpring"), 3);
+        Offer wrongExperience = offer("Board excluded experience", "needle in description", List.of("BoardJava", "BoardSpring"), 7);
+        Offer missingSkill = offer("Board excluded skill", "needle in description", List.of("BoardJava"), 3);
+        offerRepository.saveAll(List.of(composite, recent, wrongExperience, missingSkill));
+
+        var combined = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?q=needle&skills=BoardJava&skills=BoardSpring&minExperience=2&maxExperience=4&sort=relevance", Map.class);
+        assertEquals(HttpStatus.OK, combined.getStatusCode());
+        assertEquals("max-age=60, public", combined.getHeaders().getCacheControl());
+        assertEquals(2, ((Number) combined.getBody().get("totalElements")).intValue());
+        List<?> page = (List<?>) combined.getBody().get("content");
+        assertEquals("Board recent exact composite", ((Map<?, ?>) page.getFirst()).get("title"));
+        assertEquals(java.util.Set.of("id", "title", "description", "requiredSkills", "requiredExperienceYears"),
+                ((Map<?, ?>) page.getFirst()).keySet());
+
+        var firstPage = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?skills=BoardJava&skills=BoardSpring&size=1&page=0&sort=title", Map.class);
+        var secondPage = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?skills=BoardJava&skills=BoardSpring&size=1&page=1&sort=title", Map.class);
+        assertEquals(3, ((Number) firstPage.getBody().get("totalPages")).intValue());
+        assertNotEquals(((Map<?, ?>) ((List<?>) firstPage.getBody().get("content")).getFirst()).get("id"),
+                ((Map<?, ?>) ((List<?>) secondPage.getBody().get("content")).getFirst()).get("id"));
+
+        var beforeFacets = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/facets", Map.class);
+        assertEquals(HttpStatus.OK, beforeFacets.getStatusCode());
+        assertEquals("max-age=60, public", beforeFacets.getHeaders().getCacheControl());
+        List<?> popularSkills = (List<?>) beforeFacets.getBody().get("skills");
+        Map<?, ?> javaFacet = popularSkills.stream().map(Map.class::cast)
+                .filter(item -> "boardjava".equals(item.get("skill"))).findFirst().orElseThrow();
+        assertEquals(4, ((Number) javaFacet.get("count")).intValue());
+        Map<?, ?> twoToFour = ((List<Map<?, ?>>) beforeFacets.getBody().get("experience")).stream()
+                .filter(item -> "2-4".equals(item.get("range"))).findFirst().orElseThrow();
+        assertEquals(baselineTwoToFour + 3, ((Number) twoToFour.get("count")).longValue());
+
+        Offer similarTarget = offer("Similarity target", "Target", List.of("SimilarFacetOne", "SimilarFacetTwo"), 2);
+        Offer bestSimilar = offer("Best similar", "Shares two", List.of("SimilarFacetOne", "SimilarFacetTwo"), 4);
+        Offer nextSimilar = offer("Next similar", "Shares one", List.of("SimilarFacetOne"), 1);
+        offerRepository.saveAll(List.of(similarTarget, bestSimilar, nextSimilar));
+        var similarResponse = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/" + similarTarget.getId() + "/similar", List.class);
+        assertEquals(HttpStatus.OK, similarResponse.getStatusCode());
+        List<?> similarResults = similarResponse.getBody();
+        assertEquals(2, similarResults.size());
+        assertEquals("Best similar", ((Map<?, ?>) similarResults.getFirst()).get("title"));
+        assertTrue(similarResults.stream().map(Map.class::cast).noneMatch(item -> item.get("id").equals(similarTarget.getId())));
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/999999/similar", String.class).getStatusCode());
+
+        assertEquals(HttpStatus.BAD_REQUEST, restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?minExperience=5&maxExperience=1", String.class).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, restTemplate.getForEntity(baseUrl + "/api/v1/public/offers?sort=relevance", String.class).getStatusCode());
+    }
+
+    private Offer offer(String title, String description, List<String> skills, Integer years) {
+        Offer offer = new Offer(); offer.setTitle(title); offer.setDescription(description);
+        offer.setRequiredSkills(skills); offer.setRequiredExperienceYears(years); return offer;
     }
 
     @Test
