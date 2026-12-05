@@ -12,6 +12,7 @@ import type {
   Offer,
   RankedApplication,
   PublicOfferSort,
+  NewsCategory,
 } from "./types";
 
 export const queryKeys = {
@@ -20,6 +21,9 @@ export const queryKeys = {
   offers: ["offers"] as const,
   publicOffers: (query: string, sort: PublicOfferSort) => ["public-offers", query, sort] as const,
   publicOffer: (id: number) => ["public-offer", id] as const,
+  publicNews: (category?: NewsCategory) => ["public-news", category ?? "all"] as const,
+  publicNewsPost: (id: number) => ["public-news-post", id] as const,
+  news: ["news-management"] as const,
   offer: (id: number) => ["offer", id] as const,
   applications: ["applications"] as const,
   application: (id: number) => ["application", id] as const,
@@ -60,6 +64,27 @@ export function usePublicOffer(id: number | undefined) {
     queryFn: () => api.publicOffer(id ?? 0),
     enabled: id !== undefined,
   });
+}
+
+export function usePublicNews(category?: NewsCategory) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.publicNews(category),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.publicNews({ page: pageParam, size: 9, category }),
+    getNextPageParam: (page) => page.hasNext ? page.page + 1 : undefined,
+  });
+}
+
+export function usePublicNewsPost(id: number | undefined) {
+  return useQuery({
+    queryKey: id === undefined ? ["public-news-post", "none"] : queryKeys.publicNewsPost(id),
+    queryFn: () => api.publicNewsPost(id ?? 0),
+    enabled: id !== undefined,
+  });
+}
+
+export function useNewsManagement(enabled = true) {
+  return useQuery({ queryKey: queryKeys.news, queryFn: () => api.news(), enabled });
 }
 
 export function useApplications(): UseQueryResult<Application[], Error> {

@@ -9,6 +9,7 @@ import { EmptyState, Skeleton } from "../components/Feedback";
 import { Button, Input, Select } from "../components/ui";
 import { useAuth } from "../auth/useAuth";
 import { filterPublicOffers, topRequiredSkills } from "../lib/publicOfferFilters";
+import { NewsSection } from "../components/NewsSection";
 
 const pipeline = [
   { name: "REST", color: "#6faeff", detail: "Candidature" },
@@ -132,6 +133,7 @@ export function LandingPage() {
           <button aria-expanded={menuOpen} aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"} className="public-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} type="button">{menuOpen ? <X /> : <Menu />}</button>
           <nav aria-label="Navigation principale" className={`public-nav ${menuOpen ? "public-nav-open" : ""}`}>
             <a href="#offres" onClick={() => setMenuOpen(false)}>Offres</a>
+            <a href="#actualites" onClick={() => setMenuOpen(false)}>Actualités</a>
             <a href="#fonctionnement" onClick={() => setMenuOpen(false)}>Fonctionnement</a>
             <a href="#publics" onClick={() => setMenuOpen(false)}>Pour qui</a>
             <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
@@ -202,6 +204,8 @@ export function LandingPage() {
             )}
           </div>
         </section>
+
+        <NewsSection />
 
         <section className="landing-section how-section" id="fonctionnement" aria-labelledby="how-title">
           <div className="section-wrap"><div className="section-heading-row"><div><p className="eyebrow">COMMENT ÇA MARCHE</p><h2 id="how-title">Un parcours simple à suivre.</h2><p>Chaque étape a son rôle. Vous savez où vous en êtes.</p></div><span className="decorative-number">04</span></div>

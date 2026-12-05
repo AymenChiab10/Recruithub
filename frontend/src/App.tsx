@@ -19,6 +19,8 @@ const InterviewsPage = lazy(() => import("./pages/InterviewsPage").then((module)
 const DocumentsPage = lazy(() => import("./pages/DocumentsPage").then((module) => ({ default: module.DocumentsPage })));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage").then((module) => ({ default: module.NotFoundPage })));
 const PublicOfferPage = lazy(() => import("./pages/PublicOfferPage").then((module) => ({ default: module.PublicOfferPage })));
+const NewsDetailPage = lazy(() => import("./pages/NewsDetailPage").then((module) => ({ default: module.NewsDetailPage })));
+const NewsManagementPage = lazy(() => import("./pages/NewsManagementPage").then((module) => ({ default: module.NewsManagementPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 10_000, refetchOnWindowFocus: true } },
@@ -93,6 +95,7 @@ export function App() {
               <Routes>
                 <Route element={<RouteErrorBoundary><LandingPage /></RouteErrorBoundary>} path="/" />
                 <Route element={<RouteErrorBoundary><PublicOfferPage /></RouteErrorBoundary>} path="/offres/:id" />
+                <Route element={<RouteErrorBoundary><NewsDetailPage /></RouteErrorBoundary>} path="/actualites/:id" />
                 <Route element={<RequireAuth><RouteErrorBoundary><AppLayout /></RouteErrorBoundary></RequireAuth>}>
                   <Route element={<Navigate replace to="/dashboard" />} index />
                   <Route element={<DashboardPage />} path="dashboard" />
@@ -103,6 +106,7 @@ export function App() {
                   <Route element={<InterviewsPage />} path="interviews" />
                   <Route element={<DocumentsPage />} path="documents" />
                   <Route element={<RecruiterRoute><SystemPage /></RecruiterRoute>} path="system" />
+                  <Route element={<RecruiterRoute><NewsManagementPage /></RecruiterRoute>} path="news" />
                   <Route element={<NotFoundPage />} path="*" />
                 </Route>
               </Routes>

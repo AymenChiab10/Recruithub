@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Moon,
+  Newspaper,
   Sun,
   Trophy,
   Users,
@@ -30,6 +31,7 @@ const navigation = [
   { to: "/interviews", label: "Entretiens", icon: CalendarClock },
   { to: "/documents", label: "Documents", icon: FileText },
   { to: "/ranking", label: "Classement", icon: Trophy },
+  { to: "/news", label: "Actualités", icon: Newspaper },
   { to: "/system", label: "Système", icon: Activity },
 ];
 
@@ -50,6 +52,7 @@ const routeTitles: Record<string, string> = {
   "/interviews": "Entretiens",
   "/documents": "Documents",
   "/ranking": "Classement",
+  "/news": "Actualités",
   "/system": "État du système",
 };
 

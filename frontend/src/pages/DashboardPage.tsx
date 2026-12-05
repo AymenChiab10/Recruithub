@@ -23,6 +23,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { useApplications, useCandidates, useGatewayHealth, useOffers } from "../api/queries";
 import { formatDate, getStatusCopy, isRetryableStatus } from "../lib/status";
 import { useAuth } from "../auth/useAuth";
+import { useNewsManagement } from "../api/queries";
 
 function AnimatedCount({ value }: { value: number }) {
   const count = useMotionValue(0);
@@ -178,6 +179,7 @@ function CandidateDashboard() {
 }
 
 function RecruiterDashboard() {
+  const news = useNewsManagement();
   const candidates = useCandidates();
   const offers = useOffers();
   const applications = useApplications();
@@ -266,6 +268,7 @@ function RecruiterDashboard() {
               tone="orange"
               value={pending}
             />
+            <MetricCard icon={<FileText size={16} />} label="Actualités publiées" note={`${news.data?.filter((item) => item.status === "DRAFT").length ?? 0} brouillon(s)`} tone="green" value={news.data?.filter((item) => item.status === "PUBLISHED").length ?? 0} />
           </div>
           <div className="dashboard-grid">
             <section aria-labelledby="status-chart-title" className="glass-card dashboard-panel">

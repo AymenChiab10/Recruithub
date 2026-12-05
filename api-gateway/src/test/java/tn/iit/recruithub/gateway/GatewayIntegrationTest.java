@@ -118,6 +118,25 @@ class GatewayIntegrationTest {
     }
 
     @Test
+    void allowsOnlyPublicNewsReadsWithoutAuthentication() {
+        webTestClient.get().uri("/api/v1/public/news")
+                .exchange().expectStatus().isEqualTo(HttpStatus.BAD_GATEWAY);
+        webTestClient.get().uri("/api/v1/public/news/1")
+                .exchange().expectStatus().isEqualTo(HttpStatus.BAD_GATEWAY);
+
+        webTestClient.post().uri("/api/v1/public/news")
+                .exchange().expectStatus().isUnauthorized();
+        webTestClient.put().uri("/api/v1/public/news/1")
+                .exchange().expectStatus().isUnauthorized();
+        webTestClient.delete().uri("/api/v1/public/news/1")
+                .exchange().expectStatus().isUnauthorized();
+        webTestClient.get().uri("/api/v1/news")
+                .exchange().expectStatus().isUnauthorized();
+        webTestClient.post().uri("/api/v1/news")
+                .exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
     void rejectsInvalidBearerToken() {
         when(jwtDecoder.decode("invalid-token"))
                 .thenReturn(Mono.error(new JwtValidationException("Invalid token",

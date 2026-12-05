@@ -2,6 +2,11 @@ openapi: 3.0.3
 info:
   title: RecruitHub Recruitment API
   version: 1.0.0
+tags:
+  - name: Public
+    description: Endpoints publics en lecture seule
+  - name: Actualités
+    description: Consultation publique et gestion des actualités RecruitHub
 servers:
   - url: http://localhost:8080
     description: API Gateway démarrée localement
@@ -383,6 +388,188 @@ paths:
                 hasNext: false
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/v1/public/news:
+    get:
+      tags: [Public, Actualités]
+      security: []
+      summary: Lister les actualités publiées
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 20, default: 9 }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/NewsCategory' }
+        - name: q
+          in: query
+          description: Recherche sur le titre et le résumé
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: Page d’actualités publiées, épinglées en premier
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "public, max-age=60" }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicNewsPage' }
+              example:
+                content:
+                  - id: 4
+                    title: Bienvenue sur RecruitHub
+                    summary: Une présentation du parcours de recrutement.
+                    content: "RecruitHub réunit les offres et le suivi des candidatures."
+                    category: PLATEFORME
+                    pinned: true
+                    publishedAt: '2026-12-01T10:00:00Z'
+                    authorName: Équipe RecruitHub
+                page: 0
+                size: 9
+                totalElements: 1
+                totalPages: 1
+                hasNext: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/public/news/{id}:
+    get:
+      tags: [Public, Actualités]
+      security: []
+      summary: Lire une actualité publiée
+      description: Un brouillon et un identifiant inconnu répondent tous deux 404.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Actualité publique; aucun identifiant d’auteur ni e-mail
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "public, max-age=60" }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicNewsPost' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/news:
+    get:
+      tags: [Actualités]
+      summary: Lister les actualités de gestion
+      description: Les recruteurs ne voient que leurs articles; les administrateurs peuvent tous les consulter.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/NewsStatus' }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/NewsCategory' }
+      responses:
+        '200':
+          description: Actualités accessibles à l’utilisateur
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NewsManagement' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Rôle recruteur ou administrateur requis }
+    post:
+      tags: [Actualités]
+      summary: Créer un brouillon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewsUpsertRequest' }
+            example:
+              title: Bienvenue sur RecruitHub
+              summary: Une présentation du parcours de recrutement.
+              content: "RecruitHub réunit les offres et le suivi des candidatures."
+              category: PLATEFORME
+              pinned: true
+      responses:
+        '201':
+          description: Brouillon créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewsManagement' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Rôle recruteur ou administrateur requis }
+  /api/v1/news/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Actualités]
+      summary: Lire une actualité de gestion
+      responses:
+        '200':
+          description: Actualité accessible à l’utilisateur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewsManagement' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: L’article appartient à un autre recruteur }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Actualités]
+      summary: Modifier une actualité
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewsUpsertRequest' }
+      responses:
+        '200':
+          description: Actualité modifiée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewsManagement' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: L’article appartient à un autre recruteur }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Actualités]
+      summary: Supprimer une actualité
+      responses:
+        '204': { description: Actualité supprimée }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: L’article appartient à un autre recruteur }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/news/{id}/publish:
+    put:
+      tags: [Actualités]
+      summary: Publier un brouillon
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Actualité publiée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewsManagement' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: L’article appartient à un autre recruteur }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/news/{id}/unpublish:
+    put:
+      tags: [Actualités]
+      summary: Dépublier une actualité
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Actualité remise en brouillon; publishedAt conserve sa date initiale
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewsManagement' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: L’article appartient à un autre recruteur }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/v1/public/offers/{id}:
     get:
       tags: [Public]
@@ -632,6 +819,59 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    NewsCategory:
+      type: string
+      enum: [ANNONCE, CONSEIL, EVENEMENT, PLATEFORME]
+    NewsStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED]
+    NewsUpsertRequest:
+      type: object
+      required: [title, summary, content, category, pinned]
+      properties:
+        title: { type: string, minLength: 5, maxLength: 150 }
+        summary: { type: string, minLength: 10, maxLength: 300 }
+        content:
+          type: string
+          minLength: 1
+          maxLength: 20000
+          description: Markdown brut uniquement; HTML et URL javascript: sont rejetés.
+        category: { $ref: '#/components/schemas/NewsCategory' }
+        pinned: { type: boolean }
+    PublicNewsPost:
+      type: object
+      required: [id, title, summary, content, category, pinned, publishedAt, authorName]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        summary: { type: string }
+        content: { type: string, description: Markdown brut, jamais du HTML rendu par l’API }
+        category: { $ref: '#/components/schemas/NewsCategory' }
+        pinned: { type: boolean }
+        publishedAt: { type: string, format: date-time }
+        authorName: { type: string }
+    PublicNewsPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages, hasNext]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/PublicNewsPost' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+        hasNext: { type: boolean }
+    NewsManagement:
+      allOf:
+        - $ref: '#/components/schemas/PublicNewsPost'
+        - type: object
+          required: [status, createdAt, updatedAt, authorId]
+          properties:
+            status: { $ref: '#/components/schemas/NewsStatus' }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+            authorId: { type: string }
     PublicOffer:
       type: object
       required: [id, title, description, requiredSkills, requiredExperienceYears]

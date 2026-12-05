@@ -7,6 +7,8 @@ locale, les vérifications disponibles et les limites connues.
 
 ## 1. Résumé exécutif
 
+Le service Recruitment fournit aussi une gestion d'actualités éditoriales. Les routes publiques ne renvoient que les articles publiés; la rédaction est réservée aux recruteurs et administrateurs, avec vérification du propriétaire pour les recruteurs. Le frontend expose la section sur `/`, le détail `/actualites/:id` et la gestion `/news`. Les articles utilisent du Markdown brut avec contrôle serveur et affichage sans HTML brut ni images distantes. Les exemples de contenu sont activés par les profils `dev` et `demo` uniquement.
+
 RecruitHub est une plateforme de recrutement en microservices. Les utilisateurs
 passent par un frontend React et l’API Gateway. Le service Recruitment expose
 les fonctions candidats, offres et candidatures; il orchestre la vérification

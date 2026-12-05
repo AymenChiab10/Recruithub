@@ -20,6 +20,18 @@ HTTP/JSON.
 
 ## 2. Technologies et structure du dépôt
 
+## Actualités publiques
+
+La page d'accueil affiche les articles publiés depuis `GET /api/v1/public/news`; leur détail est disponible sur `/actualites/:id`. L'API renvoie uniquement les articles `PUBLISHED`, triés avec les articles épinglés en premier puis par date décroissante. La pagination limite une page à 20 éléments et la réponse est mise en cache 60 secondes. Le DTO public ne contient ni identifiant ni e-mail de l'auteur.
+
+Les recruteurs et administrateurs gèrent les articles sur `/news`, via `GET/POST /api/v1/news`, `PUT/DELETE /api/v1/news/{id}` et les routes `/publish` et `/unpublish`. Un recruteur ne voit et ne modifie que ses propres articles; un administrateur peut gérer tous les articles. La gestion d'articles adopte cette même règle de propriété, fondée sur le sujet JWT.
+
+Le contenu est conservé en Markdown brut. Le serveur rejette les balises HTML et les URI `javascript:`; ReactMarkdown ignore les balises HTML, les liens sont filtrés et les images ne sont jamais chargées. `NewsPost` est créé par la stratégie de schéma JPA `ddl-auto: update` déjà utilisée par le service; aucune migration SQL dédiée n'est nécessaire. Trois articles de démonstration sont ajoutés de façon idempotente uniquement avec les profils `dev` ou `demo` (Compose active `demo`).
+
+Les articles sont éditoriaux et les exemples de démonstration sont présentés comme tels; ils ne constituent pas des actualités externes vérifiées. Aucun événement `NewsPublished` n'est émis dans cette version.
+
+## 3. Technologies et structure du dépôt
+
 - Java 21
 - Maven multi-module
 - Spring Boot 3.5.6 et Spring Cloud 2025

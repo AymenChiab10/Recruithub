@@ -59,9 +59,12 @@ class RecruitmentApplicationContextTest {
                 .expiresAt(now.plusSeconds(300))
                 .claim("email", "test-recruiter@example.test")
                 .claim("email_verified", true)
+                .claim("name", "Test Recruiter")
                 .claim("realm_access", Map.of("roles", List.of("recruiter")))
                 .build();
         when(jwtDecoder.decode("test-token")).thenReturn(jwt);
+        when(jwtDecoder.decode("candidate-token")).thenReturn(jwt("candidate-token", "test-candidate", "candidate"));
+        when(jwtDecoder.decode("admin-token")).thenReturn(jwt("admin-token", "test-admin", "admin"));
     }
 
     @Test
@@ -159,6 +162,145 @@ class RecruitmentApplicationContextTest {
         assertEquals(HttpStatus.BAD_REQUEST, invalidSort.getStatusCode());
         var missing = restTemplate.getForEntity(baseUrl + "/api/v1/public/offers/999999", String.class);
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
+    }
+
+    @Test
+    void newsManagementIsRoleAndOwnerProtectedAndPublicNewsHidesDrafts() {
+        String baseUrl = "http://localhost:" + port;
+        var noToken = restTemplate.getForEntity(baseUrl + "/api/v1/news", String.class);
+        assertEquals(HttpStatus.UNAUTHORIZED, noToken.getStatusCode());
+        var candidateList = restTemplate.exchange(baseUrl + "/api/v1/news", HttpMethod.GET,
+                authorized(null, "candidate-token"), String.class);
+        assertEquals(HttpStatus.FORBIDDEN, candidateList.getStatusCode());
+
+        Map<String, Object> input = newsInput("News ownership fixture", false);
+        var ownDraft = restTemplate.postForEntity(baseUrl + "/api/v1/news", authorized(input), Map.class);
+        assertEquals(HttpStatus.CREATED, ownDraft.getStatusCode());
+        long ownId = ((Number) ownDraft.getBody().get("id")).longValue();
+        assertEquals("DRAFT", ownDraft.getBody().get("status"));
+        assertEquals("test-recruiter", ownDraft.getBody().get("authorId"));
+        assertEquals("Test Recruiter", ownDraft.getBody().get("authorName"));
+        assertEquals(HttpStatus.OK, restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId,
+                HttpMethod.PUT, authorized(newsInput("News ownership fixture edited", false)), Map.class)
+                .getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId,
+                HttpMethod.GET, authorized(null, "candidate-token"), String.class).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, restTemplate.postForEntity(baseUrl + "/api/v1/news",
+                authorized(newsInput("Candidate news fixture", false), "candidate-token"), String.class).getStatusCode());
+        for (String action : List.of("publish", "unpublish")) {
+            assertEquals(HttpStatus.FORBIDDEN, restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId + "/" + action,
+                    HttpMethod.PUT, authorized(null, "candidate-token"), String.class).getStatusCode());
+        }
+        assertEquals(HttpStatus.FORBIDDEN, restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId,
+                HttpMethod.PUT, authorized(newsInput("Candidate edit fixture", false), "candidate-token"), String.class)
+                .getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId,
+                HttpMethod.DELETE, authorized(null, "candidate-token"), String.class).getStatusCode());
+        var hiddenDraft = restTemplate.getForEntity(baseUrl + "/api/v1/public/news/" + ownId, String.class);
+        assertEquals(HttpStatus.NOT_FOUND, hiddenDraft.getStatusCode());
+
+        var published = restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId + "/publish", HttpMethod.PUT,
+                authorized(null), Map.class);
+        assertEquals(HttpStatus.OK, published.getStatusCode());
+        assertEquals("PUBLISHED", published.getBody().get("status"));
+        Object firstPublishedAt = published.getBody().get("publishedAt");
+        var publicDetail = restTemplate.getForEntity(baseUrl + "/api/v1/public/news/" + ownId, Map.class);
+        assertEquals(HttpStatus.OK, publicDetail.getStatusCode());
+        assertEquals("max-age=60, public", publicDetail.getHeaders().getCacheControl());
+        assertTrue(Math.abs(java.time.Duration.between(Instant.parse((String) firstPublishedAt),
+                Instant.parse((String) publicDetail.getBody().get("publishedAt"))).toMillis()) <= 1);
+        assertEquals("Test Recruiter", publicDetail.getBody().get("authorName"));
+        assertTrue(!publicDetail.getBody().containsKey("authorId"));
+        assertTrue(!publicDetail.getBody().containsKey("email"));
+        assertEquals(HttpStatus.CONFLICT, restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId + "/publish",
+                HttpMethod.PUT, authorized(null), String.class).getStatusCode());
+
+        var otherDraft = restTemplate.postForEntity(baseUrl + "/api/v1/news",
+                authorized(newsInput("News admin-owned fixture", false), "admin-token"), Map.class);
+        long otherId = ((Number) otherDraft.getBody().get("id")).longValue();
+        assertEquals(HttpStatus.FORBIDDEN, restTemplate.exchange(baseUrl + "/api/v1/news/" + otherId,
+                HttpMethod.PUT, authorized(newsInput("News changed by another recruiter", false)), String.class)
+                .getStatusCode());
+        assertEquals(HttpStatus.OK, restTemplate.exchange(baseUrl + "/api/v1/news/" + otherId,
+                HttpMethod.PUT, authorized(newsInput("News admin update fixture", true), "admin-token"), Map.class)
+                .getStatusCode());
+        assertEquals(HttpStatus.OK, restTemplate.exchange(baseUrl + "/api/v1/news/" + otherId + "/publish",
+                HttpMethod.PUT, authorized(null, "admin-token"), Map.class).getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, restTemplate.exchange(baseUrl + "/api/v1/news/" + otherId,
+                HttpMethod.DELETE, authorized(null, "admin-token"), String.class).getStatusCode());
+
+        var unpublish = restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId + "/unpublish", HttpMethod.PUT,
+                authorized(null), Map.class);
+        assertEquals(HttpStatus.OK, unpublish.getStatusCode());
+        assertTrue(Math.abs(java.time.Duration.between(Instant.parse((String) firstPublishedAt),
+                Instant.parse((String) unpublish.getBody().get("publishedAt"))).toMillis()) <= 1);
+        assertEquals(HttpStatus.NOT_FOUND,
+                restTemplate.getForEntity(baseUrl + "/api/v1/public/news/" + ownId, String.class).getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, restTemplate.exchange(baseUrl + "/api/v1/news/" + ownId + "/unpublish",
+                HttpMethod.PUT, authorized(null), String.class).getStatusCode());
+    }
+
+    @Test
+    void publicNewsIsPaginatedSortedAndRejectsUnsafeMarkdownInputs() {
+        String baseUrl = "http://localhost:" + port;
+        var recent = restTemplate.postForEntity(baseUrl + "/api/v1/news",
+                authorized(newsInput("News sort fixture recent", false)), Map.class).getBody();
+        var pinned = restTemplate.postForEntity(baseUrl + "/api/v1/news",
+                authorized(newsInput("News sort fixture pinned", true)), Map.class).getBody();
+        long recentId = ((Number) recent.get("id")).longValue();
+        long pinnedId = ((Number) pinned.get("id")).longValue();
+        for (long id : List.of(recentId, pinnedId)) {
+            assertEquals(HttpStatus.OK, restTemplate.exchange(baseUrl + "/api/v1/news/" + id + "/publish",
+                    HttpMethod.PUT, authorized(null), Map.class).getStatusCode());
+        }
+
+        var publicList = restTemplate.getForEntity(baseUrl + "/api/v1/public/news?q=fixture", Map.class);
+        assertEquals(HttpStatus.OK, publicList.getStatusCode());
+        List<?> listed = (List<?>) publicList.getBody().get("content");
+        assertEquals(2, listed.size());
+        assertEquals(pinnedId, ((Number) ((Map<?, ?>) listed.getFirst()).get("id")).longValue());
+        assertEquals(HttpStatus.BAD_REQUEST,
+                restTemplate.getForEntity(baseUrl + "/api/v1/public/news?size=21", String.class).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST,
+                restTemplate.exchange(baseUrl + "/api/v1/public/news?category=UNKNOWN", HttpMethod.GET,
+                        authorized(null), String.class).getStatusCode());
+
+        for (int field = 0; field < 3; field++) {
+            for (String attack : List.of("<script>alert(1)</script>", "[lien](javascript:alert(1))")) {
+                Map<String, Object> unsafe = newsInput("News injection fixture", false);
+                unsafe.put(List.of("title", "summary", "content").get(field), attack);
+                assertEquals(HttpStatus.BAD_REQUEST, restTemplate.postForEntity(baseUrl + "/api/v1/news",
+                        authorized(unsafe), String.class).getStatusCode());
+            }
+        }
+    }
+
+    private Map<String, Object> newsInput(String title, boolean pinned) {
+        return new java.util.LinkedHashMap<>(Map.of(
+                "title", title,
+                "summary", "Une actualité de test suffisamment longue.",
+                "content", "Texte **Markdown** valide.",
+                "category", "PLATEFORME",
+                "pinned", pinned));
+    }
+
+    private HttpEntity<Map<String, Object>> authorized(Map<String, Object> body, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return new HttpEntity<>(body, headers);
+    }
+
+    private Jwt jwt(String token, String subject, String role) {
+        Instant now = Instant.now();
+        return Jwt.withTokenValue(token)
+                .header("alg", "RS256")
+                .subject(subject)
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(300))
+                .claim("email", subject + "@example.test")
+                .claim("email_verified", true)
+                .claim("realm_access", Map.of("roles", List.of(role)))
+                .build();
     }
 
     private HttpEntity<Map<String, Object>> authorized(Map<String, Object> body) {

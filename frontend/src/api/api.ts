@@ -13,6 +13,12 @@ import type {
   PublicOffer,
   PublicOfferSort,
   PublicOffersPage,
+  NewsManagement,
+  NewsPage,
+  NewsPost,
+  NewsUpsert,
+  NewsCategory,
+  NewsStatus,
 } from "./types";
 
 export const api = {
@@ -38,6 +44,23 @@ export const api = {
     return publicRequest<PublicOffersPage>(`${routes.publicOffers}?${query.toString()}`);
   },
   publicOffer: (id: number) => publicRequest<PublicOffer>(routes.publicOffer(id)),
+  publicNews: (params: { page: number; size: number; category?: NewsCategory }) => {
+    const query = new URLSearchParams({ page: String(params.page), size: String(params.size) });
+    if (params.category) query.set("category", params.category);
+    return publicRequest<NewsPage>(`${routes.publicNews}?${query}`);
+  },
+  publicNewsPost: (id: number) => publicRequest<NewsPost>(routes.publicNewsPost(id)),
+  news: (filters?: { status?: NewsStatus; category?: NewsCategory }) => {
+    const query = new URLSearchParams();
+    if (filters?.status) query.set("status", filters.status);
+    if (filters?.category) query.set("category", filters.category);
+    return request<NewsManagement[]>(`${routes.news}${query.size ? `?${query}` : ""}`);
+  },
+  createNews: (data: NewsUpsert) => request<NewsManagement>(routes.news, { method: "POST", body: jsonBody(data) }),
+  updateNews: (id: number, data: NewsUpsert) => request<NewsManagement>(routes.newsPost(id), { method: "PUT", body: jsonBody(data) }),
+  publishNews: (id: number) => request<NewsManagement>(routes.publishNews(id), { method: "PUT" }),
+  unpublishNews: (id: number) => request<NewsManagement>(routes.unpublishNews(id), { method: "PUT" }),
+  deleteNews: (id: number) => request<void>(routes.newsPost(id), { method: "DELETE" }),
   offer: (id: number) => request<Offer>(routes.offer(id)),
   createOffer: (data: OfferRequest) =>
     request<Offer>(routes.offers, {

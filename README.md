@@ -19,6 +19,8 @@ Plateforme de recrutement sécurisée : gestion REST, authentification Keycloak/
 | Prometheus (profil `observability`) | Métriques | 9091 |
 | Grafana (profil `observability`) | Tableau de bord | 3001 |
 
+La page publique `/` présente aussi les articles publiés. Leurs détails sont accessibles sur `/actualites/:id`; les recruteurs et administrateurs rédigent et publient dans `/news`. Les articles sont stockés en Markdown brut, sans images distantes ni HTML rendu.
+
 Les contrats partagés sont dans [`contracts/`](contracts/); le WSDL et le schéma XSD du registre SOAP sont dans les ressources de `diploma-registry-service`. La passerelle et les services valident les JWT. Les candidatures, décisions, entretiens et événements de cycle de vie déclenchent des notifications asynchrones. Le traitement planifié reprend les candidatures en attente.
 
 Pour une explication détaillée des services, de leurs échanges, des API, des bases de données et des commandes, consultez le [guide complet du projet](GUIDE_PROJET.md).

@@ -5,6 +5,8 @@
 
 ## 1. Résumé
 
+La page publique `/` inclut une section Actualités alimentée sans authentification par les articles publiés. Les catégories et la pagination sont interactives, et `/actualites/:id` affiche le Markdown dans un rendu sans HTML brut ni images distantes. Les recruteurs et administrateurs disposent de `/news` pour rechercher, modifier, publier, dépublier et supprimer leurs articles (les administrateurs voient tous les articles). Le tableau de bord recruteur présente le nombre d'articles publiés et de brouillons. La gestion utilise TanStack Query, les formulaires existants, une prévisualisation Markdown et des confirmations accessibles.
+
 La route publique `/` présente les offres réellement renvoyées par
 `GET /api/v1/public/offers`; `/offres/:id` est leur détail partageable. Le
 tableau de bord par rôle est désormais `/dashboard`. Les appels publics

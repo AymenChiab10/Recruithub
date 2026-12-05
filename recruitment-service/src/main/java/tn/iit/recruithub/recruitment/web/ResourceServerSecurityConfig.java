@@ -35,8 +35,9 @@ public class ResourceServerSecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**",
                                 "/swagger-ui/**", "/v3/api-docs/**", "/openapi.yaml").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/public/offers", "/api/v1/public/offers/**")
-                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/offers", "/api/v1/public/offers/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/news").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/news/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();

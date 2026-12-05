@@ -37,6 +37,40 @@ export interface PublicOffersPage {
   hasNext: boolean;
 }
 
+export type NewsCategory = "ANNONCE" | "CONSEIL" | "EVENEMENT" | "PLATEFORME";
+export type NewsStatus = "DRAFT" | "PUBLISHED";
+export interface NewsPost {
+  id: number;
+  title: string;
+  summary: string;
+  content: string;
+  category: NewsCategory;
+  pinned: boolean;
+  publishedAt: string | null;
+  authorName: string;
+}
+export interface NewsManagement extends NewsPost {
+  status: NewsStatus;
+  createdAt: string;
+  updatedAt: string;
+  authorId: string;
+}
+export interface NewsPage {
+  content: NewsPost[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  hasNext: boolean;
+}
+export interface NewsUpsert {
+  title: string;
+  summary: string;
+  content: string;
+  category: NewsCategory;
+  pinned: boolean;
+}
+
 export type PublicOfferSort = "TITLE_ASC" | "TITLE_DESC" | "EXPERIENCE_ASC" | "EXPERIENCE_DESC";
 
 export const applicationStatuses = [
