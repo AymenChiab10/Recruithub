@@ -60,6 +60,8 @@ locales uniquement.
 
 Les seules propriétés d'offre affichées sont le titre, la description, les compétences requises et l'expérience requise, ainsi qu'un identifiant technique RecruitHub. Les offres n'ont pas de date de publication dans le modèle, donc le front n'affiche pas de date relative. Le tri « Plus récentes » utilise les identifiants décroissants.
 
+Captures conseillées pour le rapport : `/emploi` en grand écran avec liste et détail sélectionné; panneau des filtres avec compétences/expérience; onglet actualités avec catégorie active; détail d'offre mobile puis retour à la liste; écran d'authentification Keycloak après « Postuler ».
+
 ## 3. Pages et capacités
 
 | Route | Fonctionnalités |
